@@ -86,6 +86,11 @@ namespace ComputerScan.Admin.Services
                         out var resolution);
                     characteristics = ReportCharacteristicFormatter.BuildMonitorDetails(sn, model, resolution);
                 }
+                else if (ReportCharacteristicFormatter.IsPrintDevice(type))
+                {
+                    var prnDetail = EquipmentSnapshotService.GetEquipmentSnapshotDetail(databasePath, inv);
+                    characteristics = ReportCharacteristicFormatter.BuildPrinterDetails(equipModel, prnDetail);
+                }
                 else if (ReportCharacteristicFormatter.IsComputer(type))
                 {
                     var pcSnap = EquipmentSnapshotService.LoadByEquipmentId(databasePath, equipId);

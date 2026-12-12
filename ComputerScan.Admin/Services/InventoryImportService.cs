@@ -267,7 +267,25 @@ namespace ComputerScan.Admin.Services
             }
 
             if (!string.IsNullOrEmpty(monInv) && !string.IsNullOrWhiteSpace(rec.Monitors))
-                EquipmentSnapshotService.UpdateMonitorSnapshotDetail(conn, trans, monInv, rec.Monitors);
+                EquipmentSnapshotService.UpdateEquipmentSnapshotDetail(conn, trans, monInv, rec.Monitors);
+
+            var prnInv = (rec.PrinterInventoryNumber ?? "").Trim();
+            if (prnInv.Length == 0)
+            {
+                foreach (var u in ArmCompositionParser.Parse(rec.ArmComposition))
+                {
+                    if (ReportCharacteristicFormatter.IsPrintDevice(u.EquipmentType))
+                    {
+                        prnInv = u.InventoryNumber;
+                        break;
+                    }
+                }
+            }
+
+            var printSnap = ReportCharacteristicFormatter.BuildPrintSnapshot(
+                rec.PrinterModel, rec.PrinterConnection, rec.PrinterSnapshot);
+            if (!string.IsNullOrEmpty(prnInv) && !string.IsNullOrWhiteSpace(printSnap))
+                EquipmentSnapshotService.UpdateEquipmentSnapshotDetail(conn, trans, prnInv, printSnap);
         }
 
         private static void ApplyEquipment(SQLiteConnection conn, SQLiteTransaction trans, long personId, InventoryRecord rec, string user, string now)

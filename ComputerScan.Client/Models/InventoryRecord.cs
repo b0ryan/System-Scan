@@ -10,6 +10,12 @@ namespace ComputerScan.Client.Models
         public string PcInventoryNumber { get; set; }
         /// <summary>Дублирует инв. № строки «Монитор» из состава АРМ (для CSV).</summary>
         public string MonitorInventoryNumber { get; set; }
+        /// <summary>Инв. № строки «Принтер» или «МФУ».</summary>
+        public string PrinterInventoryNumber { get; set; }
+        public string PrinterModel { get; set; }
+        public string PrinterConnection { get; set; }
+        /// <summary>Устаревший общий снимок (CSV из 33 столбцов).</summary>
+        public string PrinterSnapshot { get; set; }
 
         public string PcName { get; set; }
         public string OsName { get; set; }

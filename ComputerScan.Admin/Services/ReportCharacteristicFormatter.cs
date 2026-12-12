@@ -12,6 +12,37 @@ namespace ComputerScan.Admin.Services
         public static bool IsMonitor(string type) =>
             type != null && type.IndexOf("монитор", StringComparison.CurrentCultureIgnoreCase) >= 0;
 
+        public static bool IsPrinter(string type) => IsPrintDevice(type);
+
+        public static bool IsPrintDevice(string type)
+        {
+            if (string.IsNullOrEmpty(type)) return false;
+            if (type.IndexOf("мфу", StringComparison.CurrentCultureIgnoreCase) >= 0) return true;
+            return type.IndexOf("принтер", StringComparison.CurrentCultureIgnoreCase) >= 0;
+        }
+
+        public static string BuildPrintSnapshot(string model, string connection, string legacySnapshot)
+        {
+            if (!string.IsNullOrWhiteSpace(model) || !string.IsNullOrWhiteSpace(connection))
+            {
+                var sb = new StringBuilder();
+                if (!string.IsNullOrWhiteSpace(model))
+                    sb.Append("Модель: ").AppendLine(model.Trim());
+                if (!string.IsNullOrWhiteSpace(connection))
+                    sb.Append("Подключение: ").Append(connection.Trim());
+                return sb.ToString().Trim();
+            }
+
+            return (legacySnapshot ?? "").Trim();
+        }
+
+        public static string BuildPrinterDetails(string equipModel, string snapshotDetail)
+        {
+            var snap = (snapshotDetail ?? "").Trim();
+            if (snap.Length > 0) return snap;
+            return BuildOtherEquipmentDetails(equipModel);
+        }
+
         public static void ParseMonitor(string equipModel, string snapshotMonitors, out string sn, out string model,
             out string resolution)
         {

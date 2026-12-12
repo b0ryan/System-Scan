@@ -120,10 +120,20 @@ namespace ComputerScan.Admin.Services
                     {
                         while (r.Read())
                         {
-                            if (!ReportCharacteristicFormatter.IsMonitor(Str(r, 1))) continue;
-                            AddRow(table, "——— Монитор " + Str(r, 0) + " ———", "");
+                            var inv = Str(r, 0);
+                            var tp = Str(r, 1);
+                            if (ReportCharacteristicFormatter.IsMonitor(tp))
+                            {
+                                AddRow(table, "——— Монитор " + inv + " ———", "");
+                                AddRow(table, "Модель (учёт)", Str(r, 2));
+                                AddRow(table, "Данные сбора", Str(r, 3));
+                                continue;
+                            }
+
+                            if (!ReportCharacteristicFormatter.IsPrintDevice(tp)) continue;
+                            AddRow(table, "——— " + tp + " " + inv + " ———", "");
                             AddRow(table, "Модель (учёт)", Str(r, 2));
-                            AddRow(table, "Данные сбора", Str(r, 3));
+                            AddRow(table, "Снимок принтера", Str(r, 3));
                         }
                     }
                 }
@@ -134,29 +144,35 @@ namespace ComputerScan.Admin.Services
 
         public static DataTable LoadChangeLog(string databasePath, int personId)
         {
-            var table = new DataTable();
             using (var conn = DatabaseInitializer.Open(databasePath))
-            using (var cmd = conn.CreateCommand())
             {
-                cmd.CommandText =
-                    @"SELECT c.ChangedAt AS ""Дата"",
-                             CASE c.Source WHEN 'Import' THEN 'Импорт' WHEN 'Admin' THEN 'Админ' ELSE c.Source END AS ""Источник"",
-                             CASE c.EntityType WHEN 'Person' THEN 'Сотрудник' WHEN 'Equipment' THEN 'Техника' ELSE c.EntityType END AS ""Объект"",
-                             c.FieldName AS ""Поле"",
-                             c.OldValue AS ""Было"",
-                             c.NewValue AS ""Стало"",
-                             c.Comment AS ""Комментарий""
-                      FROM ChangeLog c
-                      WHERE (c.EntityType = 'Person' AND c.EntityId = @id)
-                         OR (c.EntityType = 'Equipment' AND c.EntityId IN (
-                             SELECT Id FROM Equipment WHERE PersonId = @id))
-                      ORDER BY c.Id DESC
-                      LIMIT 300";
-                cmd.Parameters.AddWithValue("@id", personId);
-                using (var r = cmd.ExecuteReader())
-                    table.Load(r);
+                var raw = new DataTable();
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText =
+                        @"SELECT c.ChangedAt,
+                                 c.Source,
+                                 c.EntityType,
+                                 c.EntityId,
+                                 c.FieldName,
+                                 c.OldValue,
+                                 c.NewValue,
+                                 c.Comment,
+                                 e.EquipmentType
+                          FROM ChangeLog c
+                          LEFT JOIN Equipment e ON c.EntityType = 'Equipment' AND c.EntityId = e.Id
+                          WHERE (c.EntityType = 'Person' AND c.EntityId = @id)
+                             OR (c.EntityType = 'Equipment' AND c.EntityId IN (
+                                 SELECT Id FROM Equipment WHERE PersonId = @id))
+                          ORDER BY c.Id DESC
+                          LIMIT 300";
+                    cmd.Parameters.AddWithValue("@id", personId);
+                    using (var r = cmd.ExecuteReader())
+                        raw.Load(r);
+                }
+
+                return ChangeLogHumanizer.ToDisplayTable(conn, raw);
             }
-            return table;
         }
 
         private static void AddRow(DataTable table, string field, string value)

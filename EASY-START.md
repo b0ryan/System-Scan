@@ -28,13 +28,16 @@
 
 В выходную папку MSBuild копирует **`ComputerScan.Client\.env.example`**.
 
-### Админка (релиз 1.0)
+### Админка (релиз 1.1)
 
 Нужен [.NET SDK](https://dotnet.microsoft.com/download) для сборки `ComputerScan.Admin` (на ПК администратора — **.NET Framework 4.6.2**).
 
 ```text
 dotnet build ComputerScan.sln -c Release
+powershell -ExecutionPolicy Bypass -File scripts\Package-AdminRelease.ps1
 ```
+
+Готовый комплект: `release\ComputerScan-Admin-1.1.0\` и `release\ComputerScan-Admin-1.1.0.zip`. В корне — `ComputerScan.Admin.exe`, в `resources` — DLL и клиент, в `examples` — справочник и TestData. См. `release\README-RELEASE.md`.
 
 Запуск: `ComputerScan.Admin\bin\Release\net462\ComputerScan.Admin.exe` (для отладки — `Debug`).
 
@@ -102,7 +105,9 @@ dotnet build ComputerScan.sln -c Release
 - Одна строка = один запуск = один сотрудник и его АРМ
 - Заголовок создаётся при первой записи
 
-**31 столбец** (`InventoryCsvWriter.Headers`):
+**34 столбца** (`InventoryCsvWriter.Headers`; импорт также читает устаревшие **33** и **31**):
+
+После «Инв. № монитора» — **«Инв. № принтера»**, **«Модель печати»**, **«Тип подключения»** (USB или Сеть). Если устройство со сканером, в составе АРМ тип **МФУ**.
 
 После «Состав АРМ» идут отдельные **«Инв. № компьютера»** и **«Инв. № монитора»** (удобно для отчётов). Полный перечень — в коде или `plan.txt` §10.1.
 
@@ -122,6 +127,7 @@ dotnet build ComputerScan.sln -c Release
 | Процессор | реестр `ProcessorNameString` |
 | ОС, ОЗУ, диски, GPU, сеть | WMI |
 | Монитор | `WmiMonitorID` (EDID), запасной `Win32_DesktopMonitor` |
+| Принтер | `Win32_Printer` (по умолчанию); не `\\сервер\…`; сеть — метка `[сеть]` в модели |
 | Разрешение | `Screen.AllScreens` |
 | ViPNet | каталог ViPNet Client, версия exe, `iplir.ini` |
 | Secret Net, КриптоПро | реестр uninstall; КриптоПро — также `Crypto Pro\Settings` |

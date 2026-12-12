@@ -31,14 +31,18 @@ namespace ComputerScan.Client.Forms
         private Button _btnCollect;
         private Button _btnSave;
         private ToolStripStatusLabel _status;
+        private DefaultPrinterSnapshot _lastPrinterSnapshot;
 
         public MainForm()
         {
             _appDir = AppDomain.CurrentDomain.BaseDirectory;
             Text = "ComputerScan — сбор АРМ (тест)";
-            MinimumSize = new Size(920, 720);
-            StartPosition = FormStartPosition.CenterScreen;
+            AutoScaleMode = AutoScaleMode.Font;
+            AutoScaleDimensions = new SizeF(96F, 96F);
             Font = new Font("Segoe UI", 9f);
+            StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(1024, 768);
+            MinimumSize = new Size(960, 720);
 
             BuildUi();
             ReloadReferenceAndEnv();
@@ -140,7 +144,7 @@ namespace ComputerScan.Client.Forms
             _dgvArm.Columns.Add(new DataGridViewTextBoxColumn
             {
                 Name = "colInv",
-                HeaderText = "Инв. № * (ПК: …-1, монитор: …-2)"
+                HeaderText = "Инв. № *"
             });
             _dgvArm.Columns.Add(new DataGridViewTextBoxColumn { Name = "colModel", HeaderText = "Модель" });
             var colDel = new DataGridViewButtonColumn
@@ -150,10 +154,11 @@ namespace ComputerScan.Client.Forms
                 Text = "убрать",
                 UseColumnTextForButtonValue = true,
                 AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
-                Width = 72
+                Width = 120
             };
             _dgvArm.Columns.Add(colDel);
             _dgvArm.CellContentClick += DgvArm_CellContentClick;
+            _dgvArm.CellValueChanged += DgvArm_CellValueChanged;
             layout.Controls.Add(_dgvArm, 0, 1);
             g.Controls.Add(layout);
             return g;
@@ -168,6 +173,8 @@ namespace ComputerScan.Client.Forms
             AddAutoField(t, "Тип и частота ОЗУ", "RamDetails", readOnly: true);
             AddAutoField(t, "Модель монитора", "Monitors", readOnly: false);
             AddAutoField(t, "Разрешение экрана", "ScreenResolution", readOnly: false);
+            AddAutoField(t, "Модель МФУ / принтера", "PrintModel", readOnly: true);
+            AddAutoField(t, "Тип подключения", "PrintConnection", readOnly: true);
             AddAutoField(t, "Имя ПК", "PcName", readOnly: true);
             AddAutoField(t, "Название ОС", "OsName", readOnly: true);
             AddAutoField(t, "Версия ОС", "OsVersion", readOnly: true);
@@ -316,6 +323,7 @@ namespace ComputerScan.Client.Forms
             _dgvArm.Rows.Clear();
             AddArmRow(PickType("Компьютер"), "", ModelPlaceholder);
             AddArmRow(PickType("Монитор"), "", ModelPlaceholder);
+            AddArmRow(PickType("Принтер"), "", ModelPlaceholder);
         }
 
         private string PickType(string preferred)
@@ -340,6 +348,29 @@ namespace ComputerScan.Client.Forms
             if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
             if (_dgvArm.Columns[e.ColumnIndex].Name != "colDel") return;
             _dgvArm.Rows.RemoveAt(e.RowIndex);
+            SyncPrintModelFromArm();
+        }
+
+        private void DgvArm_CellValueChanged(object sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
+            var col = _dgvArm.Columns[e.ColumnIndex].Name;
+            if (col != "colModel" && col != "colType") return;
+            SyncPrintModelFromArm();
+        }
+
+        private void SyncPrintModelFromArm()
+        {
+            var row = FindPrintDeviceRow();
+            if (row == null)
+            {
+                SetAuto("PrintModel", "");
+                return;
+            }
+
+            var model = (row.Cells["colModel"].Value as string ?? "").Trim();
+            if (model == ModelPlaceholder || model == "(железо ниже)") model = "";
+            SetAuto("PrintModel", StripNetworkPrefix(model));
         }
 
         private void RunCollect(bool mergeManual)
@@ -376,6 +407,8 @@ namespace ComputerScan.Client.Forms
 
             ApplyRecordToAutoFields(collected);
             HintMonitorModelFromWindows(collected.Monitors);
+            _lastPrinterSnapshot = DefaultPrinterCollector.Collect();
+            HintPrinterFromWindows(_lastPrinterSnapshot);
             UpdateVipNetUiState(collected);
             _status.Text = "Данные обновлены: " + DateTime.Now.ToString("HH:mm:ss");
         }
@@ -412,6 +445,105 @@ namespace ComputerScan.Client.Forms
             }
         }
 
+        private void HintPrinterFromWindows(DefaultPrinterSnapshot printer)
+        {
+            var printerRow = FindPrintDeviceRow();
+            if (printerRow == null && printer != null && !printer.SkipAsShared &&
+                !string.IsNullOrWhiteSpace(printer.ModelLabel))
+            {
+                AddArmRow(PickType(printer.EquipmentTypeName), "", ModelPlaceholder);
+                printerRow = FindPrintDeviceRow();
+            }
+
+            if (printerRow == null)
+            {
+                SetPrintTechFields("", "");
+                return;
+            }
+
+            var modelCell = printerRow.Cells["colModel"];
+            var current = modelCell.Value as string ?? "";
+            if (!IsAutoFillableModel(current))
+            {
+                ApplyPrinterRowStyle(printerRow, printer != null && printer.IsNetworkNotUsb);
+                SetPrintTechFields(StripNetworkPrefix(current), printer == null ? "" : printer.ConnectionLabel);
+                return;
+            }
+
+            ResetPrinterRowStyle(printerRow);
+
+            if (printer == null || printer.SkipAsShared || string.IsNullOrWhiteSpace(printer.ModelLabel))
+            {
+                modelCell.Value = ModelPlaceholder;
+                SetPrintTechFields("", "");
+                if (printer != null && printer.SkipAsShared)
+                    _status.Text = printer.SkipReason;
+                return;
+            }
+
+            printerRow.Cells["colType"].Value = PickType(printer.EquipmentTypeName);
+            modelCell.Value = printer.ModelLabel;
+            ApplyPrinterRowStyle(printerRow, printer.IsNetworkNotUsb);
+            SetPrintTechFields(printer.ModelLabel, printer.ConnectionLabel);
+        }
+
+        private DataGridViewRow FindPrintDeviceRow()
+        {
+            foreach (DataGridViewRow row in _dgvArm.Rows)
+            {
+                var tp = row.Cells["colType"].Value as string;
+                if (IsPrintDeviceType(tp)) return row;
+            }
+
+            return null;
+        }
+
+        private static bool IsPrintDeviceType(string type)
+        {
+            if (string.IsNullOrEmpty(type)) return false;
+            if (type.IndexOf("мфу", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return type.IndexOf("принтер", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private void SetPrintTechFields(string model, string connection)
+        {
+            SetAuto("PrintModel", model);
+            SetAuto("PrintConnection", connection);
+        }
+
+        private static string StripNetworkPrefix(string model)
+        {
+            const string prefix = "[сеть] ";
+            if (model != null && model.StartsWith(prefix, StringComparison.Ordinal))
+                return model.Substring(prefix.Length);
+            return model ?? "";
+        }
+
+        private static bool IsAutoFillableModel(string model)
+        {
+            if (string.IsNullOrWhiteSpace(model)) return true;
+            if (model == ModelPlaceholder || model == "(железо ниже)") return true;
+            if (model.StartsWith("[сеть] ", StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        private static void ApplyPrinterRowStyle(DataGridViewRow row, bool network)
+        {
+            if (network)
+            {
+                row.Cells["colModel"].Style.ForeColor = Color.FromArgb(153, 61, 0);
+                row.Cells["colModel"].Style.BackColor = Color.FromArgb(255, 244, 208);
+            }
+            else
+                ResetPrinterRowStyle(row);
+        }
+
+        private static void ResetPrinterRowStyle(DataGridViewRow row)
+        {
+            row.Cells["colModel"].Style.ForeColor = SystemColors.ControlText;
+            row.Cells["colModel"].Style.BackColor = SystemColors.Window;
+        }
+
         private void ApplyRecordToAutoFields(InventoryRecord r)
         {
             SetAuto("PcName", r.PcName);
@@ -427,6 +559,8 @@ namespace ComputerScan.Client.Forms
             SetAuto("Gpu", r.Gpu);
             SetAuto("Monitors", r.Monitors);
             SetAuto("ScreenResolution", r.ScreenResolution);
+            SetAuto("PrintModel", r.PrinterModel);
+            SetAuto("PrintConnection", r.PrinterConnection);
             SetAuto("ProgramsSummary", FormatProgramsSummary(r));
             SetAuto("IpAddresses", r.IpAddresses);
             SetAuto("MacAddresses", r.MacAddresses);
@@ -459,6 +593,9 @@ namespace ComputerScan.Client.Forms
                 ArmComposition = ArmCompositionFormatter.Format(units),
                 PcInventoryNumber = ArmInventoryHelper.FindInventoryForType(units, "компьютер"),
                 MonitorInventoryNumber = ArmInventoryHelper.FindInventoryForType(units, "монитор"),
+                PrinterInventoryNumber = ArmInventoryHelper.FindPrinterInventory(units),
+                PrinterModel = _autoFields.ContainsKey("PrintModel") ? _autoFields["PrintModel"].Text : "",
+                PrinterConnection = _autoFields.ContainsKey("PrintConnection") ? _autoFields["PrintConnection"].Text : "",
                 PcName = _autoFields["PcName"].Text,
                 OsName = _autoFields["OsName"].Text,
                 OsVersion = _autoFields["OsVersion"].Text,

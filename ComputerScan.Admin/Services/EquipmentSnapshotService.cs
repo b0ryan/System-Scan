@@ -73,19 +73,23 @@ namespace ComputerScan.Admin.Services
             }
         }
 
-        public static void UpdateMonitorSnapshotDetail(SQLiteConnection conn, SQLiteTransaction trans,
-            string monitorInventoryNumber, string snapshotDetail)
+        public static void UpdateEquipmentSnapshotDetail(SQLiteConnection conn, SQLiteTransaction trans,
+            string inventoryNumber, string snapshotDetail)
         {
-            if (string.IsNullOrWhiteSpace(monitorInventoryNumber)) return;
+            if (string.IsNullOrWhiteSpace(inventoryNumber)) return;
             using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = trans;
                 cmd.CommandText = "UPDATE Equipment SET SnapshotDetail = @d WHERE InventoryNumber = @inv";
                 cmd.Parameters.AddWithValue("@d", snapshotDetail ?? "");
-                cmd.Parameters.AddWithValue("@inv", monitorInventoryNumber.Trim());
+                cmd.Parameters.AddWithValue("@inv", inventoryNumber.Trim());
                 cmd.ExecuteNonQuery();
             }
         }
+
+        public static void UpdateMonitorSnapshotDetail(SQLiteConnection conn, SQLiteTransaction trans,
+            string monitorInventoryNumber, string snapshotDetail) =>
+            UpdateEquipmentSnapshotDetail(conn, trans, monitorInventoryNumber, snapshotDetail);
 
         public static PersonSnapshot LoadPersonView(string databasePath, int personId)
         {

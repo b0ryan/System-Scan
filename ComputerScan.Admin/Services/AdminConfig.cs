@@ -40,7 +40,24 @@ namespace ComputerScan.Admin.Services
                 }
             }
 
+            cfg.DatabasePath = ResolvePath(appDir, cfg.DatabasePath, Path.Combine(appDir, "inventory.db"));
+            if (!string.IsNullOrWhiteSpace(cfg.ClientExePath))
+                cfg.ClientExePath = ResolvePath(appDir, cfg.ClientExePath, cfg.ClientExePath);
+            if (string.IsNullOrWhiteSpace(cfg.ReferenceExportFolder))
+                cfg.ReferenceExportFolder = appDir;
+            else
+                cfg.ReferenceExportFolder = ResolvePath(appDir, cfg.ReferenceExportFolder, appDir);
+
             return cfg;
+        }
+
+        private static string ResolvePath(string appDir, string value, string fallback)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return fallback;
+            return Path.IsPathRooted(value)
+                ? Path.GetFullPath(value)
+                : Path.GetFullPath(Path.Combine(appDir, value));
         }
 
         public void Save(string appDir)
@@ -48,7 +65,7 @@ namespace ComputerScan.Admin.Services
             var path = Path.Combine(appDir, "admin.settings");
             var sb = new StringBuilder();
             sb.AppendLine("# ComputerScan.Admin");
-            sb.AppendLine("DATABASE_PATH=" + (DatabasePath ?? ""));
+            sb.AppendLine("DATABASE_PATH=" + (DatabaseExclusiveSession.PathForSettings(DatabasePath) ?? ""));
             sb.AppendLine("CLIENT_EXE_PATH=" + (ClientExePath ?? ""));
             sb.AppendLine("REFERENCE_EXPORT_FOLDER=" + (ReferenceExportFolder ?? ""));
             sb.AppendLine("DEFAULT_SMB_PATH=" + (DefaultSmbPath ?? ""));

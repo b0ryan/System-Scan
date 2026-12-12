@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Windows.Forms;
 using ComputerScan.Admin.Forms;
 using ComputerScan.Admin.Services;
@@ -10,11 +11,13 @@ namespace ComputerScan.Admin
         [STAThread]
         private static void Main()
         {
+            PrepareNativeSqlite();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
             var appDir = AppDomain.CurrentDomain.BaseDirectory;
             var config = AdminConfig.Load(appDir);
+            Application.ApplicationExit += (s, e) => DatabaseExclusiveSession.Release();
 
             if (string.IsNullOrWhiteSpace(config.DatabasePath))
             {
@@ -25,6 +28,18 @@ namespace ComputerScan.Admin
                     config = AdminConfig.Load(appDir);
                 }
             }
+
+            if (!DatabaseExclusiveSession.TryAcquire(config.DatabasePath, out var workingDbPath, out var dbBusy))
+            {
+                MessageBox.Show(
+                    dbBusy ?? "Не удалось открыть базу данных.",
+                    "ComputerScan — администрирование",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            config.DatabasePath = workingDbPath;
 
             try
             {
@@ -50,6 +65,20 @@ namespace ComputerScan.Admin
             }
 
             Application.Run(new MainForm(appDir, config));
+        }
+
+        /// <summary>
+        /// В релизе нативный SQLite лежит в resources\x64 и resources\x86, не рядом с exe.
+        /// В папке сборки (bin) библиотеки по-прежнему рядом с exe — переменную не задаём.
+        /// </summary>
+        private static void PrepareNativeSqlite()
+        {
+            var resources = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "resources");
+            if (File.Exists(Path.Combine(resources, "x64", "SQLite.Interop.dll")) ||
+                File.Exists(Path.Combine(resources, "x86", "SQLite.Interop.dll")))
+            {
+                Environment.SetEnvironmentVariable("PreLoadSQLite_BaseDirectory", resources);
+            }
         }
     }
 }

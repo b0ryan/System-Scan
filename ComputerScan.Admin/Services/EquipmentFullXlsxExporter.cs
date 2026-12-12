@@ -111,6 +111,9 @@ namespace ComputerScan.Admin.Services
                 return ReportCharacteristicFormatter.BuildMonitorDetails(sn, model, resolution);
             }
 
+            if (ReportCharacteristicFormatter.IsPrintDevice(type))
+                return ReportCharacteristicFormatter.BuildPrinterDetails(equipModel, monitorSnapshotDetail);
+
             if (ReportCharacteristicFormatter.IsComputer(type))
             {
                 var text = ReportCharacteristicFormatter.BuildComputerAndSoftware(snap, vipPurpose);

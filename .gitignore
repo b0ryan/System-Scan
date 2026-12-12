@@ -1,3 +1,7 @@
+# Release packages (build via scripts/Package-AdminRelease.ps1)
+release/ComputerScan-Admin-*/
+release/*.zip
+
 # Build
 [Bb]in/
 [Oo]bj/

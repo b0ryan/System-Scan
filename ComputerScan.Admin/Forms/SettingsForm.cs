@@ -54,7 +54,8 @@ namespace ComputerScan.Admin.Forms
                 layout.Controls.Add(hint, 0, row++);
             }
 
-            _txtDb = AddFieldRow(layout, row++, "База SQLite:", config.DatabasePath, out var btnDb);
+            _txtDb = AddFieldRow(layout, row++, "База SQLite:",
+                DatabaseExclusiveSession.PathForSettings(config.DatabasePath), out var btnDb);
             btnDb.Click += (s, e) => BrowseFile(_txtDb, "SQLite|*.db|Все|*.*", save: true);
 
             _txtClientExe = AddFieldRow(layout, row++, "Клиент (.exe):", config.ClientExePath, out var btnExe);
@@ -63,7 +64,8 @@ namespace ComputerScan.Admin.Forms
             _txtRefExport = AddFieldRow(layout, row++, "Папка справочника:", config.ReferenceExportFolder, out var btnRef);
             btnRef.Click += (s, e) => BrowseFolder(_txtRefExport);
 
-            _txtSmb = AddFieldRow(layout, row, "SMB по умолчанию:", config.DefaultSmbPath, out _);
+            _txtSmb = AddFieldRow(layout, row, "SMB по умолчанию:", config.DefaultSmbPath, out var btnSmb);
+            btnSmb.Click += (s, e) => BrowseSmbFolder();
 
             Controls.Add(layout);
 
@@ -97,7 +99,7 @@ namespace ComputerScan.Admin.Forms
             {
                 var cfg = new AdminConfig
                 {
-                    DatabasePath = _txtDb.Text.Trim(),
+                    DatabasePath = DatabaseExclusiveSession.ToNominalPath(_txtDb.Text.Trim()),
                     ClientExePath = _txtClientExe.Text.Trim(),
                     ReferenceExportFolder = _txtRefExport.Text.Trim(),
                     DefaultSmbPath = _txtSmb.Text.Trim()
@@ -158,6 +160,14 @@ namespace ComputerScan.Admin.Forms
         {
             if (FolderPicker.TryPick(this, "Выберите папку", target.Text, allowNewFolder: true, out var path))
                 target.Text = path;
+        }
+
+        private void BrowseSmbFolder()
+        {
+            if (FolderPicker.TryPick(this,
+                    "Каталог, куда клиент пишет inventory.csv (сетевая или локальная папка)",
+                    _txtSmb.Text, allowNewFolder: false, out var path))
+                _txtSmb.Text = path;
         }
     }
 }

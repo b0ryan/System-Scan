@@ -12,6 +12,7 @@
     <FileAlignment>512</FileAlignment>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <Deterministic>true</Deterministic>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <PlatformTarget>AnyCPU</PlatformTarget>
@@ -43,6 +44,7 @@
     <Compile Include="Models\InventoryRecord.cs" />
     <Compile Include="Services\ArmCompositionFormatter.cs" />
     <Compile Include="Services\ArmInventoryHelper.cs" />
+    <Compile Include="Services\DefaultPrinterCollector.cs" />
     <Compile Include="Services\EnvConfig.cs" />
     <Compile Include="Services\InventoryCsvWriter.cs" />
     <Compile Include="Services\ReferenceBookService.cs" />

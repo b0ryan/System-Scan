@@ -58,18 +58,48 @@ namespace ComputerScan.Admin.Forms
             _toolbar.Controls.Add(MakeButton("Отчёты", OnReportsStub));
             _toolbar.Controls.Add(MakeButton("Настройки", OnSettings));
 
-            var searchBar = new Panel { Dock = DockStyle.Top, Height = 40, Padding = new Padding(8, 6, 8, 4) };
-            var lbl = new Label { Text = "Поиск (ФИО / инв. №):", AutoSize = true, Location = new Point(8, 10) };
-            _txtSearch = new TextBox { Width = 300, Location = new Point(168, 7) };
-            var btnSearch = new Button { Text = "Найти", Location = new Point(480, 6), AutoSize = true };
+            var searchBar = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 3,
+                RowCount = 1,
+                Padding = new Padding(8, 6, 8, 6)
+            };
+            searchBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            searchBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            searchBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            searchBar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var lbl = new Label
+            {
+                Text = "Поиск (ФИО / инв. №):",
+                AutoSize = true,
+                Anchor = AnchorStyles.Left,
+                Margin = new Padding(0, 6, 10, 0)
+            };
+            _txtSearch = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 3, 8, 0),
+                MinimumSize = new Size(80, 0)
+            };
+            var btnSearch = new Button
+            {
+                Text = "Найти",
+                AutoSize = true,
+                Anchor = AnchorStyles.Left,
+                Margin = new Padding(0, 2, 0, 0)
+            };
             btnSearch.Click += (s, e) => ReloadGrid(_txtSearch.Text.Trim());
             _txtSearch.KeyDown += (s, e) =>
             {
                 if (e.KeyCode == Keys.Enter) ReloadGrid(_txtSearch.Text.Trim());
             };
-            searchBar.Controls.Add(lbl);
-            searchBar.Controls.Add(_txtSearch);
-            searchBar.Controls.Add(btnSearch);
+            searchBar.Controls.Add(lbl, 0, 0);
+            searchBar.Controls.Add(_txtSearch, 1, 0);
+            searchBar.Controls.Add(btnSearch, 2, 0);
 
             _grid = new DataGridView
             {
@@ -214,7 +244,8 @@ namespace ComputerScan.Admin.Forms
             var refDir = string.IsNullOrWhiteSpace(_config.ReferenceExportFolder)
                 ? _appDir
                 : _config.ReferenceExportFolder;
-            _status.Text = "БД: " + (_config.DatabasePath ?? "") + "    Экспорт справочника: " + refDir;
+            var dbLabel = DatabaseExclusiveSession.PathForSettings(_config.DatabasePath);
+            _status.Text = "БД: " + (dbLabel ?? "") + "    Экспорт справочника: " + refDir;
         }
 
         private void OnPersonGridBound(object sender, DataGridViewBindingCompleteEventArgs e)
