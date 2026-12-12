@@ -1,0 +1,27 @@
+# Build
+[Bb]in/
+[Oo]bj/
+*.pdb
+*.user
+*.suo
+.vs/
+
+# Secrets and local config
+.env
+**/.env
+
+# Local data exports (may contain personal data)
+inventory.csv
+**/inventory.csv
+
+# Not part of the product repo (local / legacy)
+plan.txt
+plan.*.txt
+ANALYS.bat
+readme.txt
+справочник_*.csv
+**/*_*.csv
+
+# OS
+Thumbs.db
+Desktop.ini

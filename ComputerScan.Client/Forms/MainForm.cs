@@ -1,0 +1,563 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows.Forms;
+using ComputerScan.Client.Models;
+using ComputerScan.Client.Services;
+
+namespace ComputerScan.Client.Forms
+{
+    public sealed class MainForm : Form
+    {
+        private readonly string _appDir;
+        private ReferenceBook _reference;
+        private EnvConfig _env;
+
+        private TextBox _txtFio;
+        private TextBox _txtKabinet;
+        private ComboBox _cmbAddress;
+        private TextBox _txtVipPurpose;
+        private Control _vipPurposeRowHost;
+        private DataGridView _dgvArm;
+        private DataGridViewComboBoxColumn _colType;
+
+        private readonly Dictionary<string, TextBox> _autoFields = new Dictionary<string, TextBox>();
+        private readonly Dictionary<string, Control> _autoLabels = new Dictionary<string, Control>();
+        private static readonly string[] VipNetDetailKeys = { "VipNetNodeName", "VipNetNetworkId", "VipNetNodeId", "VipNetVersion" };
+
+        private Button _btnCollect;
+        private Button _btnSave;
+        private ToolStripStatusLabel _status;
+
+        public MainForm()
+        {
+            _appDir = AppDomain.CurrentDomain.BaseDirectory;
+            Text = "ComputerScan — сбор АРМ (тест)";
+            MinimumSize = new Size(920, 720);
+            StartPosition = FormStartPosition.CenterScreen;
+            Font = new Font("Segoe UI", 9f);
+
+            BuildUi();
+            ReloadReferenceAndEnv();
+            SeedDefaultArmRows();
+            RunCollect(mergeManual: false);
+        }
+
+        private void BuildUi()
+        {
+            var root = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 5,
+                Padding = new Padding(10)
+            };
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 200));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            Controls.Add(root);
+
+            root.Controls.Add(BuildEmployeeGroup(), 0, 0);
+            root.Controls.Add(BuildArmGroup(), 0, 1);
+            root.Controls.Add(BuildTechGroup(), 0, 2);
+            root.Controls.Add(BuildProgramsGroup(), 0, 3);
+
+            var bottom = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, AutoSize = true };
+            _btnCollect = new Button { Text = "Собрать заново", AutoSize = true, Margin = new Padding(0, 8, 8, 0) };
+            _btnSave = new Button { Text = "Сохранить и выгрузить", AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
+            _btnCollect.Click += (s, e) => RunCollect(mergeManual: true);
+            _btnSave.Click += (s, e) => SaveAndExport();
+            bottom.Controls.Add(_btnCollect);
+            bottom.Controls.Add(_btnSave);
+            root.Controls.Add(bottom, 0, 4);
+
+            var strip = new StatusStrip();
+            _status = new ToolStripStatusLabel { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
+            strip.Items.Add(_status);
+            Controls.Add(strip);
+        }
+
+        private GroupBox BuildEmployeeGroup()
+        {
+            var g = new GroupBox { Text = "Сотрудник", Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(10) };
+            var t = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Top };
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+
+            _txtFio = AddRow(t, "ФИО *");
+            _txtKabinet = AddRow(t, "Кабинет *");
+            _cmbAddress = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 400, Anchor = AnchorStyles.Left | AnchorStyles.Right };
+            t.Controls.Add(new Label { Text = "Адрес отделения *", AutoSize = true, Anchor = AnchorStyles.Left }, 0, t.RowCount);
+            t.Controls.Add(_cmbAddress, 1, t.RowCount++);
+
+            var vipRowIndex = t.RowCount++;
+            _vipPurposeRowHost = new Panel { AutoSize = true, Visible = false };
+            var vipInner = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Fill };
+            vipInner.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
+            vipInner.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            vipInner.Controls.Add(new Label { Text = "Назначение ViPNet", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
+            _txtVipPurpose = new TextBox { Anchor = AnchorStyles.Left | AnchorStyles.Right, Width = 400 };
+            vipInner.Controls.Add(_txtVipPurpose, 1, 0);
+            _vipPurposeRowHost.Controls.Add(vipInner);
+            t.Controls.Add(_vipPurposeRowHost, 0, vipRowIndex);
+            t.SetColumnSpan(_vipPurposeRowHost, 2);
+
+            g.Controls.Add(t);
+            return g;
+        }
+
+        private GroupBox BuildArmGroup()
+        {
+            var g = new GroupBox { Text = "Состав АРМ", Dock = DockStyle.Fill, Padding = new Padding(8) };
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+            var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
+            var btnAdd = new Button { Text = "+ ещё единица", AutoSize = true };
+            btnAdd.Click += (s, e) => AddArmRow(null, null, null);
+            bar.Controls.Add(btnAdd);
+            layout.Controls.Add(bar, 0, 0);
+
+            _dgvArm = new DataGridView
+            {
+                Dock = DockStyle.Fill,
+                AllowUserToAddRows = false,
+                ColumnHeadersVisible = true,
+                EnableHeadersVisualStyles = true,
+                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+                RowHeadersVisible = false,
+                MinimumSize = new Size(0, 100)
+            };
+            _colType = new DataGridViewComboBoxColumn { Name = "colType", HeaderText = "Тип техники", FlatStyle = FlatStyle.Flat };
+            _dgvArm.Columns.Add(_colType);
+            _dgvArm.Columns.Add(new DataGridViewTextBoxColumn { Name = "colInv", HeaderText = "Инв. № *" });
+            _dgvArm.Columns.Add(new DataGridViewTextBoxColumn { Name = "colModel", HeaderText = "Модель" });
+            var colDel = new DataGridViewButtonColumn
+            {
+                Name = "colDel",
+                HeaderText = " ",
+                Text = "убрать",
+                UseColumnTextForButtonValue = true,
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
+                Width = 72
+            };
+            _dgvArm.Columns.Add(colDel);
+            _dgvArm.CellContentClick += DgvArm_CellContentClick;
+            layout.Controls.Add(_dgvArm, 0, 1);
+            g.Controls.Add(layout);
+            return g;
+        }
+
+        private GroupBox BuildTechGroup()
+        {
+            var g = new GroupBox { Text = "Техника", Dock = DockStyle.Fill };
+            var t = BuildFieldTable();
+            AddAutoField(t, "Процессор", "Processor", readOnly: false);
+            AddAutoField(t, "Объем ОЗУ", "RamTotal", readOnly: true);
+            AddAutoField(t, "Тип и частота ОЗУ", "RamDetails", readOnly: true);
+            AddAutoField(t, "Модель монитора", "Monitors", readOnly: false);
+            AddAutoField(t, "Разрешение экрана", "ScreenResolution", readOnly: false);
+            AddAutoField(t, "Имя ПК", "PcName", readOnly: true);
+            AddAutoField(t, "Название ОС", "OsName", readOnly: true);
+            AddAutoField(t, "Версия ОС", "OsVersion", readOnly: true);
+            AddAutoField(t, "Разрядность", "Architecture", readOnly: true);
+            AddAutoField(t, "Домен / Группа", "Domain", readOnly: true);
+            AddAutoField(t, "Пользователь", "UserName", readOnly: true);
+            AddAutoField(t, "Накопители", "Disks", readOnly: true);
+            AddAutoField(t, "Видеокарта", "Gpu", readOnly: false);
+            AddAutoField(t, "IP-адрес", "IpAddresses", readOnly: true);
+            AddAutoField(t, "MAC-адрес", "MacAddresses", readOnly: true);
+            AddAutoField(t, "DHCP", "Dhcp", readOnly: true);
+            AddAutoField(t, "Дата сбора", "ScanDate", readOnly: true);
+            g.Controls.Add(WrapScroll(t));
+            return g;
+        }
+
+        private GroupBox BuildProgramsGroup()
+        {
+            var g = new GroupBox { Text = "Программы", Dock = DockStyle.Fill };
+            var t = BuildFieldTable();
+            AddAutoField(t, "ПО", "ProgramsSummary", readOnly: true);
+            AddAutoField(t, "Node Name ViPNet", "VipNetNodeName", readOnly: false);
+            AddAutoField(t, "Номер сети ViPNet", "VipNetNetworkId", readOnly: false);
+            AddAutoField(t, "Node ID ViPNet", "VipNetNodeId", readOnly: false);
+            AddAutoField(t, "Версия ViPNet", "VipNetVersion", readOnly: false);
+            AddAutoField(t, "Версия Secret Net", "SecretNetVersion", readOnly: false);
+            AddAutoField(t, "Версия КриптоПро CSP", "CryptoProVersion", readOnly: false);
+            g.Controls.Add(WrapScroll(t));
+            return g;
+        }
+
+        private static TableLayoutPanel BuildFieldTable()
+        {
+            var t = new TableLayoutPanel
+            {
+                ColumnCount = 2,
+                AutoSize = true,
+                Dock = DockStyle.Top,
+                Padding = new Padding(4),
+                AutoScroll = false
+            };
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 200));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            return t;
+        }
+
+        private static Panel WrapScroll(Control inner)
+        {
+            var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+            scroll.Controls.Add(inner);
+            return scroll;
+        }
+
+        private TextBox AddRow(TableLayoutPanel t, string label)
+        {
+            var row = t.RowCount++;
+            t.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
+            var box = new TextBox { Anchor = AnchorStyles.Left | AnchorStyles.Right, Width = 400 };
+            t.Controls.Add(box, 1, row);
+            return box;
+        }
+
+        private void AddAutoField(TableLayoutPanel t, string label, string key, bool readOnly)
+        {
+            var row = t.RowCount++;
+            var lbl = new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left };
+            t.Controls.Add(lbl, 0, row);
+            var box = new TextBox
+            {
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Width = 500,
+                ReadOnly = readOnly,
+                BackColor = readOnly ? SystemColors.Control : SystemColors.Window
+            };
+            t.Controls.Add(box, 1, row);
+            _autoFields[key] = box;
+            _autoLabels[key] = lbl;
+        }
+
+        private void SetFieldRowVisible(string key, bool visible)
+        {
+            if (_autoFields.ContainsKey(key))
+            {
+                _autoFields[key].Visible = visible;
+                if (_autoLabels.ContainsKey(key)) _autoLabels[key].Visible = visible;
+            }
+        }
+
+        private static bool IsVipNetInstalled(InventoryRecord r)
+        {
+            return !string.IsNullOrWhiteSpace(r.VipNetVersion) && r.VipNetVersion != "Не найдено";
+        }
+
+        private static string FormatProgramsSummary(InventoryRecord r)
+        {
+            var vip = IsVipNetInstalled(r) ? "Да" : "Нет";
+            var secret = string.Equals(r.SecretNetInstalled, "Да", StringComparison.OrdinalIgnoreCase) ? "Да" : "Нет";
+            var crypto = string.Equals(r.CryptoProInstalled, "Да", StringComparison.OrdinalIgnoreCase) ? "Да" : "Нет";
+            return "ViPNet: " + vip + "  |  Secret Net: " + secret + "  |  КриптоПро: " + crypto;
+        }
+
+        private void UpdateVipNetUiState(InventoryRecord r)
+        {
+            var on = IsVipNetInstalled(r);
+            if (_vipPurposeRowHost != null) _vipPurposeRowHost.Visible = on;
+            if (!on) _txtVipPurpose.Text = "";
+            foreach (var key in VipNetDetailKeys)
+                SetFieldRowVisible(key, on);
+        }
+
+        private static string CombineMonitorsForCsv(string monitors, string resolution)
+        {
+            monitors = (monitors ?? "").Trim();
+            resolution = (resolution ?? "").Trim();
+            if (monitors.Length == 0) return resolution;
+            if (resolution.Length == 0) return monitors;
+            return monitors + " / " + resolution;
+        }
+
+        private static string YesNoFromVersion(string version)
+        {
+            return string.IsNullOrWhiteSpace(version) || version == "Не найдено" ? "Нет" : "Да";
+        }
+
+        private void ReloadReferenceAndEnv()
+        {
+            _reference = ReferenceBookService.LoadFromAppDirectory(_appDir);
+            _env = EnvConfig.Load(_appDir);
+
+            _cmbAddress.Items.Clear();
+            foreach (var a in _reference.Addresses)
+                _cmbAddress.Items.Add(a);
+            if (_cmbAddress.Items.Count > 0) _cmbAddress.SelectedIndex = 0;
+
+            _colType.Items.Clear();
+            foreach (var tp in _reference.EquipmentTypes)
+                _colType.Items.Add(tp);
+
+            var refName = string.IsNullOrEmpty(_reference.FilePath) ? "справочник не найден" : Path.GetFileName(_reference.FilePath);
+            var smb = string.IsNullOrEmpty(_env.SmbPath) ? "(SMB не задан)" : _env.SmbPath;
+            _status.Text = "Справочник: " + refName + " | Выгрузка: " + smb;
+        }
+
+        private void SeedDefaultArmRows()
+        {
+            _dgvArm.Rows.Clear();
+            AddArmRow(PickType("Компьютер"), "", ModelPlaceholder);
+            AddArmRow(PickType("Монитор"), "", ModelPlaceholder);
+        }
+
+        private string PickType(string preferred)
+        {
+            if (_reference?.EquipmentTypes != null && _reference.EquipmentTypes.Contains(preferred))
+                return preferred;
+            if (_colType.Items.Count > 0) return _colType.Items[0].ToString();
+            return preferred;
+        }
+
+        private void AddArmRow(string type, string inv, string model)
+        {
+            var i = _dgvArm.Rows.Add();
+            var row = _dgvArm.Rows[i];
+            if (!string.IsNullOrEmpty(type)) row.Cells["colType"].Value = type;
+            row.Cells["colInv"].Value = inv ?? "";
+            row.Cells["colModel"].Value = model ?? "";
+        }
+
+        private void DgvArm_CellContentClick(object sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
+            if (_dgvArm.Columns[e.ColumnIndex].Name != "colDel") return;
+            _dgvArm.Rows.RemoveAt(e.RowIndex);
+        }
+
+        private void RunCollect(bool mergeManual)
+        {
+            var manual = mergeManual ? ReadRecordFromForm() : null;
+            var collected = SystemCollector.Collect();
+            if (mergeManual && manual != null)
+            {
+                if (!string.IsNullOrWhiteSpace(manual.Processor)) collected.Processor = manual.Processor;
+                if (!string.IsNullOrWhiteSpace(manual.Gpu)) collected.Gpu = manual.Gpu;
+                if (!string.IsNullOrWhiteSpace(manual.Monitors)) collected.Monitors = manual.Monitors;
+                if (!string.IsNullOrWhiteSpace(manual.ScreenResolution)) collected.ScreenResolution = manual.ScreenResolution;
+                collected.SecretNetVersion = manual.SecretNetVersion;
+                collected.CryptoProVersion = manual.CryptoProVersion;
+                if (IsVipNetInstalled(collected))
+                {
+                    collected.VipNetPurpose = manual.VipNetPurpose;
+                    collected.VipNetNetworkId = manual.VipNetNetworkId;
+                    collected.VipNetNodeId = manual.VipNetNodeId;
+                    collected.VipNetNodeName = manual.VipNetNodeName;
+                    collected.VipNetVersion = manual.VipNetVersion;
+                }
+                else
+                {
+                    collected.VipNetPurpose = "";
+                    collected.VipNetNetworkId = "";
+                    collected.VipNetNodeId = "";
+                    collected.VipNetNodeName = "";
+                }
+            }
+
+            collected.SecretNetInstalled = YesNoFromVersion(collected.SecretNetVersion);
+            collected.CryptoProInstalled = YesNoFromVersion(collected.CryptoProVersion);
+
+            ApplyRecordToAutoFields(collected);
+            HintMonitorModelFromWindows(collected.Monitors);
+            UpdateVipNetUiState(collected);
+            _status.Text = "Данные обновлены: " + DateTime.Now.ToString("HH:mm:ss");
+        }
+
+        private const string ModelPlaceholder = "(см. раздел «Техника»)";
+
+        private void HintMonitorModelFromWindows(string monitorsText)
+        {
+            foreach (DataGridViewRow row in _dgvArm.Rows)
+            {
+                var tp = row.Cells["colType"].Value as string;
+                if (tp == null) continue;
+                var model = row.Cells["colModel"].Value as string ?? "";
+                var isPlaceholder = string.IsNullOrWhiteSpace(model) || model == ModelPlaceholder
+                    || model == "(железо ниже)";
+
+                if (tp.IndexOf("компьютер", StringComparison.OrdinalIgnoreCase) >= 0 && isPlaceholder)
+                    row.Cells["colModel"].Value = ModelPlaceholder;
+
+                if (tp.IndexOf("монитор", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (!isPlaceholder) continue;
+                if (string.IsNullOrWhiteSpace(monitorsText))
+                {
+                    row.Cells["colModel"].Value = ModelPlaceholder;
+                    continue;
+                }
+                if (monitorsText.IndexOf("Generic PnP", StringComparison.OrdinalIgnoreCase) >= 0
+                    || monitorsText.Contains("S/N:1") || monitorsText.Contains("S/N: 1"))
+                {
+                    row.Cells["colModel"].Value = ModelPlaceholder;
+                    continue;
+                }
+                row.Cells["colModel"].Value = monitorsText;
+            }
+        }
+
+        private void ApplyRecordToAutoFields(InventoryRecord r)
+        {
+            SetAuto("PcName", r.PcName);
+            SetAuto("OsName", r.OsName);
+            SetAuto("OsVersion", r.OsVersion);
+            SetAuto("Architecture", r.Architecture);
+            SetAuto("RamTotal", r.RamTotal);
+            SetAuto("RamDetails", r.RamDetails);
+            SetAuto("Domain", r.Domain);
+            SetAuto("UserName", r.UserName);
+            SetAuto("Processor", r.Processor);
+            SetAuto("Disks", r.Disks);
+            SetAuto("Gpu", r.Gpu);
+            SetAuto("Monitors", r.Monitors);
+            SetAuto("ScreenResolution", r.ScreenResolution);
+            SetAuto("ProgramsSummary", FormatProgramsSummary(r));
+            SetAuto("IpAddresses", r.IpAddresses);
+            SetAuto("MacAddresses", r.MacAddresses);
+            SetAuto("Dhcp", r.Dhcp);
+            SetAuto("VipNetNetworkId", r.VipNetNetworkId);
+            SetAuto("VipNetNodeId", r.VipNetNodeId);
+            SetAuto("VipNetNodeName", r.VipNetNodeName);
+            SetAuto("VipNetVersion", r.VipNetVersion);
+            SetAuto("SecretNetVersion", r.SecretNetVersion);
+            SetAuto("CryptoProVersion", r.CryptoProVersion);
+            SetAuto("ScanDate", r.ScanDate);
+        }
+
+        private void SetAuto(string key, string value)
+        {
+            if (_autoFields.ContainsKey(key))
+                _autoFields[key].Text = value ?? "";
+        }
+
+        private InventoryRecord ReadRecordFromForm()
+        {
+            var units = ReadArmUnits();
+            var r = new InventoryRecord
+            {
+                Fio = _txtFio.Text.Trim(),
+                Kabinet = _txtKabinet.Text.Trim(),
+                Address = _cmbAddress.SelectedItem as string ?? "",
+                VipNetPurpose = _txtVipPurpose.Text.Trim(),
+                ArmComposition = ArmCompositionFormatter.Format(units),
+                PcName = _autoFields["PcName"].Text,
+                OsName = _autoFields["OsName"].Text,
+                OsVersion = _autoFields["OsVersion"].Text,
+                Architecture = _autoFields["Architecture"].Text,
+                RamTotal = _autoFields["RamTotal"].Text,
+                RamDetails = _autoFields["RamDetails"].Text,
+                Domain = _autoFields["Domain"].Text,
+                UserName = _autoFields["UserName"].Text,
+                Processor = _autoFields["Processor"].Text,
+                Disks = _autoFields["Disks"].Text,
+                Gpu = _autoFields["Gpu"].Text,
+                Monitors = _autoFields["Monitors"].Text,
+                ScreenResolution = _autoFields["ScreenResolution"].Text,
+                IpAddresses = _autoFields["IpAddresses"].Text,
+                MacAddresses = _autoFields["MacAddresses"].Text,
+                Dhcp = _autoFields["Dhcp"].Text,
+                VipNetNetworkId = _autoFields["VipNetNetworkId"].Text,
+                VipNetNodeId = _autoFields["VipNetNodeId"].Text,
+                VipNetNodeName = _autoFields["VipNetNodeName"].Text,
+                VipNetVersion = _autoFields["VipNetVersion"].Text,
+                SecretNetInstalled = YesNoFromVersion(_autoFields["SecretNetVersion"].Text),
+                SecretNetVersion = _autoFields["SecretNetVersion"].Text,
+                CryptoProInstalled = YesNoFromVersion(_autoFields["CryptoProVersion"].Text),
+                CryptoProVersion = _autoFields["CryptoProVersion"].Text,
+                ScanDate = string.IsNullOrWhiteSpace(_autoFields["ScanDate"].Text)
+                    ? DateTime.Now.ToString("dd.MM.yyyy HH:mm")
+                    : _autoFields["ScanDate"].Text
+            };
+            return r;
+        }
+
+        private List<ArmUnit> ReadArmUnits()
+        {
+            var list = new List<ArmUnit>();
+            foreach (DataGridViewRow row in _dgvArm.Rows)
+            {
+                var tp = row.Cells["colType"].Value as string;
+                if (string.IsNullOrWhiteSpace(tp)) continue;
+                var model = (row.Cells["colModel"].Value as string ?? "").Trim();
+                if (model == ModelPlaceholder || model == "(железо ниже)") model = "";
+                list.Add(new ArmUnit
+                {
+                    EquipmentType = tp,
+                    InventoryNumber = (row.Cells["colInv"].Value as string ?? "").Trim(),
+                    Model = model
+                });
+            }
+            return list;
+        }
+
+        private bool ValidateForm(out string error)
+        {
+            if (string.IsNullOrWhiteSpace(_txtFio.Text)) { error = "Укажите ФИО"; return false; }
+            if (string.IsNullOrWhiteSpace(_txtKabinet.Text)) { error = "Укажите кабинет"; return false; }
+            if (_cmbAddress.SelectedItem == null) { error = "Выберите адрес отделения"; return false; }
+            if (_vipPurposeRowHost != null && _vipPurposeRowHost.Visible && string.IsNullOrWhiteSpace(_txtVipPurpose.Text))
+            {
+                error = "Укажите назначение ViPNet";
+                return false;
+            }
+            foreach (DataGridViewRow row in _dgvArm.Rows)
+            {
+                var tp = row.Cells["colType"].Value as string;
+                var inv = row.Cells["colInv"].Value as string;
+                if (string.IsNullOrWhiteSpace(tp)) continue;
+                if (string.IsNullOrWhiteSpace(inv))
+                {
+                    error = "Для «" + tp + "» укажите инвентарный номер";
+                    return false;
+                }
+            }
+            error = null;
+            return true;
+        }
+
+        private void SaveAndExport()
+        {
+            string err;
+            if (!ValidateForm(out err))
+            {
+                MessageBox.Show(err, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            var r = ReadRecordFromForm();
+            r.Monitors = CombineMonitorsForCsv(r.Monitors, r.ScreenResolution);
+            var localCsv = Path.Combine(_appDir, "inventory.csv");
+            InventoryCsvWriter.AppendRow(localCsv, r);
+
+            var csvLine = InventoryCsvWriter.BuildDataLine(r);
+
+            var share = ShareExporter.TryAppendLine(_env.SmbPath, csvLine, null);
+            if (share.Success)
+            {
+                _status.Text = share.Message;
+                MessageBox.Show("Успех.\n" + share.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var fallback = Path.Combine(_appDir, InventoryCsvWriter.SafeFileNameFromFio(r.Fio) + ".csv");
+            InventoryCsvWriter.AppendRow(fallback, r);
+            _status.Text = "Share: " + share.Message + " | Локально: " + fallback;
+            MessageBox.Show(
+                "Не удалось записать на общую папку:\n" + share.Message + "\n\nСохранён резерв:\n" + fallback + "\n\nЛокальный журнал: " + localCsv,
+                Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+    }
+}
