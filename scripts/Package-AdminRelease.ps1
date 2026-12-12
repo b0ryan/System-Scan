@@ -2,6 +2,7 @@
 #   корень — ComputerScan.Admin.exe и его .config
 #   resources — DLL, x86/x64 SQLite и клиентский exe
 #   examples — справочник, образец настроек, .env.example, TestData
+#   docs — инструкции (txt/docx/pdf) и database-schema.md
 param(
     [string]$Version = "1.3.0",
     [string]$Configuration = "Release"
@@ -92,6 +93,28 @@ DEFAULT_SMB_PATH=
 
 $readme = Join-Path $root "release\README-RELEASE.md"
 if (Test-Path $readme) { Copy-Item $readme (Join-Path $stage "README-RELEASE.md") }
+
+$docsSrc = Join-Path $root "docs"
+if (Test-Path $docsSrc) {
+    $docsStage = Join-Path $stage "docs"
+    New-Item -ItemType Directory -Path $docsStage | Out-Null
+    $releaseDocNames = @(
+        "README.md",
+        "database-schema.md",
+        "Инструкция-приложение-сотрудника.txt",
+        "Инструкция-приложение-сотрудника.docx",
+        "Инструкция-приложение-сотрудника.pdf",
+        "Инструкция-приложение-администратора.txt"
+    )
+    foreach ($name in $releaseDocNames) {
+        $src = Join-Path $docsSrc $name
+        if (Test-Path $src) {
+            Copy-Item $src (Join-Path $docsStage $name)
+        } else {
+            Write-Warning "Нет файла документации для релиза: docs\$name"
+        }
+    }
+}
 
 Write-Host "==> Zip $zipPath ..."
 if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
