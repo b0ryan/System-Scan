@@ -55,8 +55,11 @@ namespace ComputerScan.Client.Services
         {
             if (!Directory.Exists(baseDir)) return null;
             var files = Directory.GetFiles(baseDir, "справочник_*.csv");
-            if (files.Length == 0) return null;
-            return files.OrderByDescending(f => f, StringComparer.OrdinalIgnoreCase).First();
+            if (files.Length > 0)
+                return files.OrderByDescending(f => f, StringComparer.OrdinalIgnoreCase).First();
+
+            var example = Path.Combine(baseDir, "справочник.example.csv");
+            return File.Exists(example) ? example : null;
         }
     }
 }

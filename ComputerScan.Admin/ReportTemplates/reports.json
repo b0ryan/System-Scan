@@ -1,0 +1,32 @@
+[
+  {
+    "id": "persons_list",
+    "title": "Сотрудники (ФИО, кабинет, адрес)",
+    "sql": "SELECT p.Fio AS \"ФИО\", p.Kabinet AS \"Кабинет\", p.Address AS \"Адрес\", p.LastScanDate AS \"Дата сбора\", (SELECT COUNT(*) FROM Equipment e WHERE e.PersonId = p.Id AND e.Status = 'OnArm') AS \"Ед. на АРМ\" FROM Person p ORDER BY p.Fio"
+  },
+  {
+    "id": "equipment_on_arm",
+    "title": "Техника на АРМ",
+    "sql": "SELECT e.InventoryNumber AS \"Инв. №\", e.EquipmentType AS \"Тип\", e.Model AS \"Модель\", p.Fio AS \"ФИО\", e.LastSeenScanDate AS \"Последний сбор\" FROM Equipment e LEFT JOIN Person p ON p.Id = e.PersonId WHERE e.Status = 'OnArm' ORDER BY p.Fio, e.InventoryNumber"
+  },
+  {
+    "id": "pending_disposition",
+    "title": "Очередь: техника вне состава",
+    "sql": "SELECT e.InventoryNumber AS \"Инв. №\", e.EquipmentType AS \"Тип\", e.Model AS \"Модель\", p.Fio AS \"Было у сотрудника\", e.LastSeenScanDate AS \"Дата сбора\" FROM Equipment e LEFT JOIN Person p ON p.Id = e.PersonId WHERE e.Status = 'PendingDisposition' ORDER BY e.LastSeenScanDate DESC"
+  },
+  {
+    "id": "warehouse",
+    "title": "Техника на складе",
+    "sql": "SELECT e.InventoryNumber AS \"Инв. №\", e.EquipmentType AS \"Тип\", e.Model AS \"Модель\", e.WarehouseName AS \"Склад\", e.LastSeenScanDate AS \"Дата\" FROM Equipment e WHERE e.Status = 'OnWarehouse' ORDER BY e.WarehouseName, e.InventoryNumber"
+  },
+  {
+    "id": "person_full_export",
+    "title": "Полная выгрузка по сотруднику (выбор ФИО, блок + техника)",
+    "handler": "person_full"
+  },
+  {
+    "id": "equipment_full_export",
+    "title": "Полная выгрузка всей техники (с сотрудником и снимком ПК)",
+    "handler": "equipment_full"
+  }
+]

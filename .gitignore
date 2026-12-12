@@ -9,10 +9,18 @@
 # Secrets and local config
 .env
 **/.env
+**/admin.settings
+
+# Test/import fixtures (not personal exports)
+!TestData/
+!TestData/**/*.csv
+!TestData/**/*.md
+TestData/**/*_journal_*.csv
 
 # Local data exports (may contain personal data)
 inventory.csv
 **/inventory.csv
+**/backup/*.db
 
 # Not part of the product repo (local / legacy)
 plan.txt
@@ -21,6 +29,9 @@ ANALYS.bat
 readme.txt
 справочник_*.csv
 **/*_*.csv
+!TestData/**/*.csv
+!TestData/**/*.md
+TestData/**/*_journal_*.csv
 
 # OS
 Thumbs.db

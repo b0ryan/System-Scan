@@ -11,6 +11,7 @@ namespace ComputerScan.Client.Services
         public static readonly string[] Headers =
         {
             "ФИО", "Кабинет", "Адрес отделения", "Состав АРМ",
+            "Инв. № компьютера", "Инв. № монитора",
             "Имя ПК", "Название ОС", "Версия ОС", "Разрядность", "Объем ОЗУ", "Тип и частота ОЗУ",
             "Домен / Группа", "Пользователь", "Процессор", "Накопители", "Видеокарта", "Мониторы Windows",
             "IP-адрес", "MAC-адрес", "DHCP",
@@ -48,6 +49,7 @@ namespace ComputerScan.Client.Services
             return new List<string>
             {
                 r.Fio, r.Kabinet, r.Address, r.ArmComposition,
+                r.PcInventoryNumber, r.MonitorInventoryNumber,
                 r.PcName, r.OsName, r.OsVersion, r.Architecture, r.RamTotal, r.RamDetails,
                 r.Domain, r.UserName, r.Processor, r.Disks, r.Gpu, r.Monitors,
                 r.IpAddresses, r.MacAddresses, r.Dhcp,

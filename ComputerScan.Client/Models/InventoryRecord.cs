@@ -6,6 +6,10 @@ namespace ComputerScan.Client.Models
         public string Kabinet { get; set; }
         public string Address { get; set; }
         public string ArmComposition { get; set; }
+        /// <summary>Дублирует инв. № строки «Компьютер» из состава АРМ (для CSV).</summary>
+        public string PcInventoryNumber { get; set; }
+        /// <summary>Дублирует инв. № строки «Монитор» из состава АРМ (для CSV).</summary>
+        public string MonitorInventoryNumber { get; set; }
 
         public string PcName { get; set; }
         public string OsName { get; set; }

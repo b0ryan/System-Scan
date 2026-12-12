@@ -137,7 +137,11 @@ namespace ComputerScan.Client.Forms
             };
             _colType = new DataGridViewComboBoxColumn { Name = "colType", HeaderText = "Тип техники", FlatStyle = FlatStyle.Flat };
             _dgvArm.Columns.Add(_colType);
-            _dgvArm.Columns.Add(new DataGridViewTextBoxColumn { Name = "colInv", HeaderText = "Инв. № *" });
+            _dgvArm.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "colInv",
+                HeaderText = "Инв. № * (ПК: …-1, монитор: …-2)"
+            });
             _dgvArm.Columns.Add(new DataGridViewTextBoxColumn { Name = "colModel", HeaderText = "Модель" });
             var colDel = new DataGridViewButtonColumn
             {
@@ -445,6 +449,7 @@ namespace ComputerScan.Client.Forms
         private InventoryRecord ReadRecordFromForm()
         {
             var units = ReadArmUnits();
+            SyncArmInventoryToGrid(units);
             var r = new InventoryRecord
             {
                 Fio = _txtFio.Text.Trim(),
@@ -452,6 +457,8 @@ namespace ComputerScan.Client.Forms
                 Address = _cmbAddress.SelectedItem as string ?? "",
                 VipNetPurpose = _txtVipPurpose.Text.Trim(),
                 ArmComposition = ArmCompositionFormatter.Format(units),
+                PcInventoryNumber = ArmInventoryHelper.FindInventoryForType(units, "компьютер"),
+                MonitorInventoryNumber = ArmInventoryHelper.FindInventoryForType(units, "монитор"),
                 PcName = _autoFields["PcName"].Text,
                 OsName = _autoFields["OsName"].Text,
                 OsVersion = _autoFields["OsVersion"].Text,
@@ -483,6 +490,22 @@ namespace ComputerScan.Client.Forms
             return r;
         }
 
+        private void SyncArmInventoryToGrid(List<ArmUnit> units)
+        {
+            if (units == null) return;
+            foreach (DataGridViewRow row in _dgvArm.Rows)
+            {
+                var tp = row.Cells["colType"].Value as string;
+                if (string.IsNullOrWhiteSpace(tp)) continue;
+                foreach (var u in units)
+                {
+                    if (!string.Equals(u.EquipmentType, tp, StringComparison.OrdinalIgnoreCase)) continue;
+                    row.Cells["colInv"].Value = u.InventoryNumber;
+                    break;
+                }
+            }
+        }
+
         private List<ArmUnit> ReadArmUnits()
         {
             var list = new List<ArmUnit>();
@@ -499,6 +522,7 @@ namespace ComputerScan.Client.Forms
                     Model = model
                 });
             }
+            ArmInventoryHelper.ApplyStandardSuffixes(list);
             return list;
         }
 

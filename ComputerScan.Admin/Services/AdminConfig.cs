@@ -1,0 +1,58 @@
+using System;
+using System.IO;
+using System.Text;
+
+namespace ComputerScan.Admin.Services
+{
+    public sealed class AdminConfig
+    {
+        public string DatabasePath { get; set; }
+        public string ClientExePath { get; set; }
+        public string ReferenceExportFolder { get; set; }
+        public string DefaultSmbPath { get; set; }
+
+        public static AdminConfig Load(string appDir)
+        {
+            var cfg = new AdminConfig
+            {
+                DatabasePath = Path.Combine(appDir, "inventory.db"),
+                ReferenceExportFolder = appDir
+            };
+
+            var path = Path.Combine(appDir, "admin.settings");
+            if (!File.Exists(path))
+                return cfg;
+
+            foreach (var line in File.ReadAllLines(path, Encoding.UTF8))
+            {
+                var t = line.Trim();
+                if (t.Length == 0 || t.StartsWith("#")) continue;
+                var eq = t.IndexOf('=');
+                if (eq <= 0) continue;
+                var key = t.Substring(0, eq).Trim();
+                var val = t.Substring(eq + 1).Trim();
+                switch (key.ToUpperInvariant())
+                {
+                    case "DATABASE_PATH": cfg.DatabasePath = val; break;
+                    case "CLIENT_EXE_PATH": cfg.ClientExePath = val; break;
+                    case "REFERENCE_EXPORT_FOLDER": cfg.ReferenceExportFolder = val; break;
+                    case "DEFAULT_SMB_PATH": cfg.DefaultSmbPath = val; break;
+                }
+            }
+
+            return cfg;
+        }
+
+        public void Save(string appDir)
+        {
+            var path = Path.Combine(appDir, "admin.settings");
+            var sb = new StringBuilder();
+            sb.AppendLine("# ComputerScan.Admin");
+            sb.AppendLine("DATABASE_PATH=" + (DatabasePath ?? ""));
+            sb.AppendLine("CLIENT_EXE_PATH=" + (ClientExePath ?? ""));
+            sb.AppendLine("REFERENCE_EXPORT_FOLDER=" + (ReferenceExportFolder ?? ""));
+            sb.AppendLine("DEFAULT_SMB_PATH=" + (DefaultSmbPath ?? ""));
+            File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+        }
+    }
+}

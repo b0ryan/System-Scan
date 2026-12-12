@@ -42,6 +42,7 @@
     <Compile Include="Models\ArmUnit.cs" />
     <Compile Include="Models\InventoryRecord.cs" />
     <Compile Include="Services\ArmCompositionFormatter.cs" />
+    <Compile Include="Services\ArmInventoryHelper.cs" />
     <Compile Include="Services\EnvConfig.cs" />
     <Compile Include="Services\InventoryCsvWriter.cs" />
     <Compile Include="Services\ReferenceBookService.cs" />
@@ -55,6 +56,10 @@
   <ItemGroup>
     <None Include="App.config" />
     <None Include=".env.example">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\справочник.example.csv">
+      <Link>справочник.example.csv</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
