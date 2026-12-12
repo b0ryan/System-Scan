@@ -1,3 +1,4 @@
 # ComputerScan.Client
 
-Исходники WinForms-клиента. **Основная документация** — в корне репозитория: [README.md](../README.md).
+- Пользователям: [README.md](../README.md)
+- Администраторам и сборка: [EASY-START.md](../EASY-START.md)
