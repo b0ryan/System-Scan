@@ -20,11 +20,15 @@ inventory.csv
 **/inventory.csv
 **/backup/*.db
 
-# Not part of the product repo (local / legacy)
-plan.txt
-plan.*.txt
+# Internal planning (not published)
+docs/plans/
+/plan.txt
+/plan.admin.txt
+/plan.*.txt
+/new.plan.admin.txt
 ANALYS.bat
 readme.txt
+agent-tools/
 справочник_*.csv
 **/*_*.csv
 !TestData/**/*.csv

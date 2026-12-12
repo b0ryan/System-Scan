@@ -1,4 +1,4 @@
-# ComputerScan Admin — комплект 1.1.0
+# ComputerScan Admin — комплект 1.3.0
 
 Готовая сборка: **админка** в корне, библиотеки и **клиент** в `resources`, образцы в `examples`.
 
@@ -28,8 +28,8 @@
 
 ## Тестовый импорт
 
-Используйте **тестовую** копию БД или пустую папку. В админке: **Импорт** → файлы из `examples\TestData\admin-import\` по порядку 01 → 04 (см. README в той папке).
+Используйте **тестовую** копию БД или пустую папку. В админке: **Импорт** → файлы из `examples\TestData\admin-import\` по порядку 01 → 06 (см. README в той папке).
 
 ## Сборка из исходников
 
-`scripts\Package-AdminRelease.ps1` → папка `release\ComputerScan-Admin-1.1.0\` и zip.
+`scripts\Package-AdminRelease.ps1` → папка `release\ComputerScan-Admin-1.3.0\` и zip.

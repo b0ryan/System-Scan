@@ -1,4 +1,3 @@
-using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -17,30 +16,46 @@ namespace ComputerScan.Admin.Forms
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(380, 110);
+            ClientSize = new Size(400, 130);
+            MinimumSize = new Size(320, 120);
             Font = new Font("Segoe UI", 9f);
+            Padding = new Padding(12);
 
             var lbl = new Label
             {
                 Text = prompt,
-                Location = new Point(12, 12),
+                Dock = DockStyle.Top,
                 AutoSize = true,
-                MaximumSize = new Size(356, 0)
+                MaximumSize = new Size(380, 0),
+                Padding = new Padding(0, 0, 0, 8)
             };
             _text = new TextBox
             {
-                Location = new Point(12, 36),
-                Width = 356,
+                Dock = DockStyle.Top,
                 Text = initial ?? ""
             };
-            var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Location = new Point(192, 68), Size = new Size(80, 28) };
-            var cancel = new Button { Text = "Отмена", DialogResult = DialogResult.Cancel, Location = new Point(288, 68), Size = new Size(80, 28) };
+
+            var footer = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(0, 10, 0, 0)
+            };
+            var cancel = DialogButtons.MakeDialogButton("Отмена", DialogResult.Cancel);
+            var ok = DialogButtons.MakeDialogButton("OK", DialogResult.OK);
             AcceptButton = ok;
             CancelButton = cancel;
-            Controls.Add(lbl);
-            Controls.Add(_text);
-            Controls.Add(ok);
-            Controls.Add(cancel);
+            footer.Controls.Add(DialogButtons.MakeDialogButtonBar(cancel, ok));
+
+            var body = new Panel { Dock = DockStyle.Fill };
+            body.Controls.Add(_text);
+            body.Controls.Add(lbl);
+
+            Controls.Add(footer);
+            Controls.Add(body);
+
+            DialogButtons.AttachAutoSizeOnShown(this);
         }
     }
 }

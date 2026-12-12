@@ -44,8 +44,8 @@ namespace ComputerScan.Admin.Forms
                 FlowDirection = FlowDirection.RightToLeft,
                 WrapContents = false
             };
-            var cancel = new Button { Text = "Отмена", DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = new Size(80, 32) };
-            var ok = new Button { Text = "Добавить", DialogResult = DialogResult.OK, AutoSize = true, MinimumSize = new Size(90, 32), Margin = new Padding(8, 0, 0, 0) };
+            var cancel = DialogButtons.MakeDialogButton("Отмена", DialogResult.Cancel);
+            var ok = DialogButtons.MakeDialogButton("Добавить", DialogResult.OK);
             AcceptButton = ok;
             CancelButton = cancel;
             buttons.Controls.Add(ok);
@@ -89,6 +89,7 @@ namespace ComputerScan.Admin.Forms
             tlp.RowStyles[4] = new RowStyle(SizeType.AutoSize);
 
             Controls.Add(tlp);
+            DialogButtons.AttachAutoSizeOnShown(this);
         }
     }
 }

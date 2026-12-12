@@ -8,7 +8,7 @@ using System.Windows.Forms;
 namespace ComputerScan.Admin.Services
 {
     /// <summary>
-    /// Пока админка запущена, рабочий файл БД переименован в *.inuse;
+    /// Пока приложение администратора запущено, рабочий файл БД переименован в *.inuse;
     /// в настройках и для пользователя остаётся исходное имя (inventory.db).
     /// </summary>
     public static class DatabaseExclusiveSession
@@ -84,11 +84,11 @@ namespace ComputerScan.Admin.Services
 
                     var recover = MessageBox.Show(
                         "Файл «" + Path.GetFileName(inUsePath) +
-                        "» остался после предыдущего запуска (админка могла завершиться с ошибкой).\n\n" +
+                        "» остался после предыдущего запуска (приложение администратора могло завершиться с ошибкой).\n\n" +
                         "Восстановить исходное имя «" + Path.GetFileName(nominalPath) +
                         "» и продолжить?\n\n" +
-                        "Нажмите «Нет», если админка уже открыта на этом компьютере — тогда используйте копию из backup.",
-                        "ComputerScan — база данных",
+                        "Нажмите «Нет», если приложение администратора уже открыто на этом компьютере — тогда используйте копию из backup.",
+                        "ComputerScan — приложение администратора",
                         MessageBoxButtons.YesNo,
                         MessageBoxIcon.Warning,
                         MessageBoxDefaultButton.Button1);
@@ -154,10 +154,10 @@ namespace ComputerScan.Admin.Services
         private static string BuildBusyMessage(string nominalPath)
         {
             return "База данных «" + Path.GetFileName(nominalPath) + "» уже используется " +
-                   "(открыта другая копия админки или файл занят).\n\n" +
+                   "(открыта другая копия приложения администратора или файл занят).\n\n" +
                    "Пока сеанс активен, рабочий файл переименован в «" + Path.GetFileName(ToInUsePath(nominalPath)) +
                    "».\n\n" +
-                   "Откройте копию из папки backup рядом с базой или дождитесь закрытия админки.";
+                   "Откройте копию из папки backup рядом с базой или дождитесь закрытия приложения администратора.";
         }
 
         private static bool TryEnterProcessMutex(string nominalPath, out string errorMessage)

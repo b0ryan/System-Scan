@@ -19,6 +19,54 @@ namespace ComputerScan.Admin.Services
             }
         }
 
+        public static InventoryRecord TryLoadPcSnapshot(SQLiteConnection conn, SQLiteTransaction trans, long equipmentId)
+        {
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.Transaction = trans;
+                cmd.CommandText =
+                    @"SELECT PcName, OsName, OsVersion, Architecture,
+                             RamTotal, RamDetails, Domain, UserName, Processor, Disks, Gpu, Monitors,
+                             IpAddresses, MacAddresses, Dhcp,
+                             VipNetNetworkId, VipNetNodeId, VipNetNodeName, VipNetVersion,
+                             SecretNetInstalled, SecretNetVersion, CryptoProInstalled, CryptoProVersion,
+                             ScanDate
+                      FROM ScanSnapshot WHERE EquipmentId = @id";
+                cmd.Parameters.AddWithValue("@id", equipmentId);
+                using (var r = cmd.ExecuteReader())
+                {
+                    if (!r.Read()) return null;
+                    return new InventoryRecord
+                    {
+                        PcName = Str(r, 0),
+                        OsName = Str(r, 1),
+                        OsVersion = Str(r, 2),
+                        Architecture = Str(r, 3),
+                        RamTotal = Str(r, 4),
+                        RamDetails = Str(r, 5),
+                        Domain = Str(r, 6),
+                        UserName = Str(r, 7),
+                        Processor = Str(r, 8),
+                        Disks = Str(r, 9),
+                        Gpu = Str(r, 10),
+                        Monitors = Str(r, 11),
+                        IpAddresses = Str(r, 12),
+                        MacAddresses = Str(r, 13),
+                        Dhcp = Str(r, 14),
+                        VipNetNetworkId = Str(r, 15),
+                        VipNetNodeId = Str(r, 16),
+                        VipNetNodeName = Str(r, 17),
+                        VipNetVersion = Str(r, 18),
+                        SecretNetInstalled = Str(r, 19),
+                        SecretNetVersion = Str(r, 20),
+                        CryptoProInstalled = Str(r, 21),
+                        CryptoProVersion = Str(r, 22),
+                        ScanDate = Str(r, 23)
+                    };
+                }
+            }
+        }
+
         public static void UpsertPcSnapshot(SQLiteConnection conn, SQLiteTransaction trans, long equipmentId,
             InventoryRecord rec, string sourceFile, string importedAt)
         {

@@ -66,10 +66,10 @@ namespace ComputerScan.Admin.Forms
                 WrapContents = true,
                 MinimumSize = new Size(1000, 48)
             };
-            _btnAssign = DialogButtons.MakeBarButton("Переставлена другому сотруднику…");
-            _btnWarehouse = DialogButtons.MakeBarButton("На склад…");
-            _btnWriteOff = DialogButtons.MakeBarButton("Списана…");
-            var btnAdd = DialogButtons.MakeBarButton("Добавить технику…");
+            _btnAssign = DialogButtons.MakeBarButton("Переставлена другому сотруднику");
+            _btnWarehouse = DialogButtons.MakeBarButton("На склад");
+            _btnWriteOff = DialogButtons.MakeBarButton("Списана");
+            var btnAdd = DialogButtons.MakeBarButton("Добавить технику");
             var btnRefresh = DialogButtons.MakeBarButton("Обновить");
             var btnClose = DialogButtons.MakeBarButton("Закрыть");
             btnAdd.Click += OnAddEquipment;
@@ -91,6 +91,7 @@ namespace ComputerScan.Admin.Forms
             Controls.Add(bottom);
             Controls.Add(_lblCount);
 
+            DialogButtons.AttachAutoSizeOnShown(this);
             Reload();
         }
 

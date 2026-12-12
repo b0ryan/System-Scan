@@ -1,6 +1,7 @@
 using System;
 using System.Data;
 using System.Data.SQLite;
+using System.Globalization;
 using ComputerScan.Admin.Data;
 using ComputerScan.Admin.Models;
 
@@ -143,7 +144,10 @@ namespace ComputerScan.Admin.Services
                     equipId = (long)cmd.ExecuteScalar();
                 }
 
-                ChangeLogWriter.Write(conn, trans, SourceAdmin, "Equipment", equipId, "Created", "", inv, comment);
+                var details = "Заведена техника";
+                if (!string.IsNullOrWhiteSpace(comment))
+                    details += " — " + comment.Trim();
+                MovementLogWriter.LogCreated(conn, trans, SourceAdmin, equipId, type, inv, null, "", details);
                 trans.Commit();
             }
         }
@@ -176,9 +180,6 @@ namespace ComputerScan.Admin.Services
                 var row = LoadInTransaction(conn, trans, equipmentId);
                 if (row == null) throw new InvalidOperationException("Техника не найдена.");
 
-                var oldPerson = row.PersonId.HasValue ? row.PersonId.Value.ToString() : "";
-                var newPerson = targetPersonId.ToString();
-
                 using (var cmd = conn.CreateCommand())
                 {
                     cmd.Transaction = trans;
@@ -192,15 +193,9 @@ namespace ComputerScan.Admin.Services
                         throw new InvalidOperationException("Не удалось обновить запись.");
                 }
 
-                if (oldPerson != newPerson)
-                    ChangeLogWriter.Write(conn, trans, SourceAdmin, "Equipment", equipmentId, "PersonId", oldPerson,
-                        newPerson, null);
-                if (row.Status != EquipmentStatuses.OnArm)
-                    ChangeLogWriter.Write(conn, trans, SourceAdmin, "Equipment", equipmentId, "Status", row.Status,
-                        EquipmentStatuses.OnArm, null);
-                if (!string.IsNullOrEmpty(row.WarehouseName))
-                    ChangeLogWriter.Write(conn, trans, SourceAdmin, "Equipment", equipmentId, "WarehouseName",
-                        row.WarehouseName, "", null);
+                var toFio = MovementLogWriter.GetPersonFio(conn, trans, targetPersonId);
+                MovementLogWriter.LogMove(conn, trans, SourceAdmin, equipmentId, row.EquipmentType, row.InventoryNumber,
+                    MovementLogWriter.ResolveFromLocation(row), toFio, row.PersonId, targetPersonId, null);
 
                 trans.Commit();
             }
@@ -218,8 +213,6 @@ namespace ComputerScan.Admin.Services
                 var row = LoadInTransaction(conn, trans, equipmentId);
                 if (row == null) throw new InvalidOperationException("Техника не найдена.");
 
-                var oldPerson = row.PersonId.HasValue ? row.PersonId.Value.ToString() : "";
-
                 using (var cmd = conn.CreateCommand())
                 {
                     cmd.Transaction = trans;
@@ -233,15 +226,9 @@ namespace ComputerScan.Admin.Services
                         throw new InvalidOperationException("Не удалось обновить запись.");
                 }
 
-                if (!string.IsNullOrEmpty(oldPerson))
-                    ChangeLogWriter.Write(conn, trans, SourceAdmin, "Equipment", equipmentId, "PersonId", oldPerson, "",
-                        null);
-                if (row.Status != EquipmentStatuses.OnWarehouse)
-                    ChangeLogWriter.Write(conn, trans, SourceAdmin, "Equipment", equipmentId, "Status", row.Status,
-                        EquipmentStatuses.OnWarehouse, null);
-                if ((row.WarehouseName ?? "") != wh)
-                    ChangeLogWriter.Write(conn, trans, SourceAdmin, "Equipment", equipmentId, "WarehouseName",
-                        row.WarehouseName ?? "", wh, null);
+                var fromFio = row.PersonId.HasValue ? row.PersonFio ?? "" : MovementLogWriter.ResolveFromLocation(row);
+                MovementLogWriter.LogMove(conn, trans, SourceAdmin, equipmentId, row.EquipmentType, row.InventoryNumber,
+                    fromFio, MovementLogWriter.FormatWarehouse(wh), row.PersonId, null, null);
 
                 trans.Commit();
             }
@@ -255,7 +242,6 @@ namespace ComputerScan.Admin.Services
                 var row = LoadInTransaction(conn, trans, equipmentId);
                 if (row == null) throw new InvalidOperationException("Техника не найдена.");
 
-                var oldPerson = row.PersonId.HasValue ? row.PersonId.Value.ToString() : "";
                 var note = (comment ?? "").Trim();
 
                 using (var cmd = conn.CreateCommand())
@@ -271,15 +257,8 @@ namespace ComputerScan.Admin.Services
                         throw new InvalidOperationException("Не удалось обновить запись.");
                 }
 
-                if (!string.IsNullOrEmpty(oldPerson))
-                    ChangeLogWriter.Write(conn, trans, SourceAdmin, "Equipment", equipmentId, "PersonId", oldPerson, "",
-                        null);
-                if (row.Status != EquipmentStatuses.WrittenOff)
-                    ChangeLogWriter.Write(conn, trans, SourceAdmin, "Equipment", equipmentId, "Status", row.Status,
-                        EquipmentStatuses.WrittenOff, note);
-                else if (!string.IsNullOrEmpty(note))
-                    ChangeLogWriter.Write(conn, trans, SourceAdmin, "Equipment", equipmentId, "DispositionNote",
-                        row.DispositionNote ?? "", note, note);
+                MovementLogWriter.LogMove(conn, trans, SourceAdmin, equipmentId, row.EquipmentType, row.InventoryNumber,
+                    MovementLogWriter.ResolveFromLocation(row), "Списано", row.PersonId, null, note);
 
                 trans.Commit();
             }
@@ -304,9 +283,88 @@ namespace ComputerScan.Admin.Services
                     cmd.ExecuteNonQuery();
                 }
 
-                ChangeLogWriter.Write(conn, trans, SourceAdmin, "Equipment", equipmentId, "Model", row.Model ?? "",
-                    model, null);
+                var details = "Модель: «" + (row.Model ?? "") + "» → «" + model + "»";
+                MovementLogWriter.LogCharacteristic(conn, trans, SourceAdmin, equipmentId, row.EquipmentType,
+                    row.InventoryNumber, row.PersonId, details);
                 trans.Commit();
+            }
+        }
+
+        public static void UpdateInventoryNumber(string databasePath, int equipmentId, string newInventoryNumber)
+        {
+            var newInv = (newInventoryNumber ?? "").Trim();
+            if (newInv.Length == 0)
+                throw new ArgumentException("Инвентарный номер не может быть пустым.");
+
+            using (var conn = DatabaseInitializer.Open(databasePath))
+            using (var trans = conn.BeginTransaction())
+            {
+                var row = LoadInTransaction(conn, trans, equipmentId);
+                if (row == null) throw new InvalidOperationException("Техника не найдена.");
+                var oldInv = (row.InventoryNumber ?? "").Trim();
+                if (string.Equals(oldInv, newInv, StringComparison.Ordinal))
+                    return;
+
+                if (InventoryNumberTaken(conn, trans, newInv, equipmentId))
+                    throw new InvalidOperationException(
+                        "Инв. № «" + newInv + "» уже занят другой единицей техники.");
+
+                var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+                var user = Environment.UserName ?? "";
+
+                using (var hist = conn.CreateCommand())
+                {
+                    hist.Transaction = trans;
+                    hist.CommandText =
+                        @"INSERT INTO EquipmentInventoryHistory (
+                            EquipmentId, OldInventoryNumber, NewInventoryNumber, ChangedAt, ChangedBy, Source)
+                          VALUES (@eid, @old, @new, @t, @u, @s)";
+                    hist.Parameters.AddWithValue("@eid", equipmentId);
+                    hist.Parameters.AddWithValue("@old", oldInv);
+                    hist.Parameters.AddWithValue("@new", newInv);
+                    hist.Parameters.AddWithValue("@t", now);
+                    hist.Parameters.AddWithValue("@u", user);
+                    hist.Parameters.AddWithValue("@s", SourceAdmin);
+                    hist.ExecuteNonQuery();
+                }
+
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.Transaction = trans;
+                    cmd.CommandText = "UPDATE Equipment SET InventoryNumber = @inv WHERE Id = @id";
+                    cmd.Parameters.AddWithValue("@inv", newInv);
+                    cmd.Parameters.AddWithValue("@id", equipmentId);
+                    try
+                    {
+                        if (cmd.ExecuteNonQuery() == 0)
+                            throw new InvalidOperationException("Не удалось обновить запись.");
+                    }
+                    catch (SQLiteException ex)
+                    {
+                        if (ex.ResultCode == SQLiteErrorCode.Constraint)
+                            throw new InvalidOperationException(
+                                "Инв. № «" + newInv + "» уже занят другой единицей техники.", ex);
+                        throw;
+                    }
+                }
+
+                var details = "Инв. №: «" + oldInv + "» → «" + newInv + "»";
+                MovementLogWriter.LogCharacteristic(conn, trans, SourceAdmin, equipmentId, row.EquipmentType,
+                    newInv, row.PersonId, details);
+                trans.Commit();
+            }
+        }
+
+        private static bool InventoryNumberTaken(SQLiteConnection conn, SQLiteTransaction trans, string inventoryNumber,
+            int exceptEquipmentId)
+        {
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.Transaction = trans;
+                cmd.CommandText = "SELECT Id FROM Equipment WHERE InventoryNumber = @inv AND Id <> @id LIMIT 1";
+                cmd.Parameters.AddWithValue("@inv", inventoryNumber);
+                cmd.Parameters.AddWithValue("@id", exceptEquipmentId);
+                return cmd.ExecuteScalar() != null;
             }
         }
 

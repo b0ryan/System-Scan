@@ -56,13 +56,12 @@ namespace ComputerScan.Admin.Services
             }
         }
 
-        public static string GetOnArmMonitorOwnerFio(SQLiteConnection conn, string inventoryNumber)
+        public static int? GetOnArmMonitorOwnerPersonId(SQLiteConnection conn, string inventoryNumber)
         {
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText =
-                    @"SELECT p.Fio, e.EquipmentType FROM Equipment e
-                      INNER JOIN Person p ON p.Id = e.PersonId
+                    @"SELECT e.PersonId, e.EquipmentType FROM Equipment e
                       WHERE e.InventoryNumber = @inv AND e.Status = @st LIMIT 1";
                 cmd.Parameters.AddWithValue("@inv", inventoryNumber);
                 cmd.Parameters.AddWithValue("@st", EquipmentStatuses.OnArm);
@@ -71,21 +70,21 @@ namespace ComputerScan.Admin.Services
                     if (!r.Read()) return null;
                     var type = r.IsDBNull(1) ? "" : r.GetString(1);
                     if (!ReportCharacteristicFormatter.IsMonitor(type)) return null;
-                    return r.IsDBNull(0) ? null : r.GetString(0);
+                    if (r.IsDBNull(0)) return null;
+                    return r.GetInt32(0);
                 }
             }
         }
 
-        public static List<string> GetOnArmMonitorInventoryNumbers(SQLiteConnection conn, string fio)
+        public static List<string> GetOnArmMonitorInventoryNumbers(SQLiteConnection conn, int personId)
         {
             var list = new List<string>();
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText =
-                    @"SELECT e.InventoryNumber, e.EquipmentType FROM Equipment e
-                      INNER JOIN Person p ON p.Id = e.PersonId
-                      WHERE p.Fio = @f AND e.Status = @st";
-                cmd.Parameters.AddWithValue("@f", fio);
+                    @"SELECT InventoryNumber, EquipmentType FROM Equipment
+                      WHERE PersonId = @id AND Status = @st";
+                cmd.Parameters.AddWithValue("@id", personId);
                 cmd.Parameters.AddWithValue("@st", EquipmentStatuses.OnArm);
                 using (var r = cmd.ExecuteReader())
                 {

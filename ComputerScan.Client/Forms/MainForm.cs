@@ -33,6 +33,8 @@ namespace ComputerScan.Client.Forms
         private ToolStripStatusLabel _status;
         private DefaultPrinterSnapshot _lastPrinterSnapshot;
 
+        private const int ArmGridRowHeight = 48;
+
         public MainForm()
         {
             _appDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -60,9 +62,9 @@ namespace ComputerScan.Client.Forms
                 Padding = new Padding(10)
             };
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 200));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 300));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 52));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 48));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(root);
 
@@ -137,26 +139,53 @@ namespace ComputerScan.Client.Forms
                 ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
                 RowHeadersVisible = false,
-                MinimumSize = new Size(0, 100)
+                MinimumSize = new Size(0, 200),
+                RowTemplate = { Height = ArmGridRowHeight, MinimumHeight = ArmGridRowHeight }
             };
-            _colType = new DataGridViewComboBoxColumn { Name = "colType", HeaderText = "Тип техники", FlatStyle = FlatStyle.Flat };
+            _dgvArm.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
+            {
+                Alignment = DataGridViewContentAlignment.MiddleLeft,
+                Padding = new Padding(4, 6, 4, 6),
+                WrapMode = DataGridViewTriState.False
+            };
+            _dgvArm.DefaultCellStyle.Padding = new Padding(2, 4, 2, 4);
+            _colType = new DataGridViewComboBoxColumn
+            {
+                Name = "colType",
+                HeaderText = "Тип техники",
+                FlatStyle = FlatStyle.Flat,
+                DefaultCellStyle = { Padding = new Padding(1, 4, 1, 4) }
+            };
             _dgvArm.Columns.Add(_colType);
             _dgvArm.Columns.Add(new DataGridViewTextBoxColumn
             {
                 Name = "colInv",
-                HeaderText = "Инв. № *"
+                HeaderText = "Инв. № *",
+                DefaultCellStyle = { Padding = new Padding(2, 4, 2, 4) }
             });
-            _dgvArm.Columns.Add(new DataGridViewTextBoxColumn { Name = "colModel", HeaderText = "Модель" });
+            _dgvArm.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "colModel",
+                HeaderText = "Модель",
+                DefaultCellStyle = { Padding = new Padding(2, 4, 2, 4) }
+            });
             var colDel = new DataGridViewButtonColumn
             {
                 Name = "colDel",
                 HeaderText = " ",
                 Text = "убрать",
                 UseColumnTextForButtonValue = true,
+                FlatStyle = FlatStyle.Flat,
                 AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
-                Width = 120
+                Width = 84,
+                DefaultCellStyle =
+                {
+                    Alignment = DataGridViewContentAlignment.MiddleCenter,
+                    Padding = Padding.Empty
+                }
             };
             _dgvArm.Columns.Add(colDel);
+            _dgvArm.RowsAdded += (s, e) => NormalizeArmGridRowHeights();
             _dgvArm.CellContentClick += DgvArm_CellContentClick;
             _dgvArm.CellValueChanged += DgvArm_CellValueChanged;
             layout.Controls.Add(_dgvArm, 0, 1);
@@ -338,9 +367,16 @@ namespace ComputerScan.Client.Forms
         {
             var i = _dgvArm.Rows.Add();
             var row = _dgvArm.Rows[i];
+            row.Height = ArmGridRowHeight;
             if (!string.IsNullOrEmpty(type)) row.Cells["colType"].Value = type;
             row.Cells["colInv"].Value = inv ?? "";
             row.Cells["colModel"].Value = model ?? "";
+        }
+
+        private void NormalizeArmGridRowHeights()
+        {
+            foreach (DataGridViewRow row in _dgvArm.Rows)
+                row.Height = ArmGridRowHeight;
         }
 
         private void DgvArm_CellContentClick(object sender, DataGridViewCellEventArgs e)

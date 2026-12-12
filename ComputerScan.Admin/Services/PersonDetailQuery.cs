@@ -142,38 +142,8 @@ namespace ComputerScan.Admin.Services
             return table;
         }
 
-        public static DataTable LoadChangeLog(string databasePath, int personId)
-        {
-            using (var conn = DatabaseInitializer.Open(databasePath))
-            {
-                var raw = new DataTable();
-                using (var cmd = conn.CreateCommand())
-                {
-                    cmd.CommandText =
-                        @"SELECT c.ChangedAt,
-                                 c.Source,
-                                 c.EntityType,
-                                 c.EntityId,
-                                 c.FieldName,
-                                 c.OldValue,
-                                 c.NewValue,
-                                 c.Comment,
-                                 e.EquipmentType
-                          FROM ChangeLog c
-                          LEFT JOIN Equipment e ON c.EntityType = 'Equipment' AND c.EntityId = e.Id
-                          WHERE (c.EntityType = 'Person' AND c.EntityId = @id)
-                             OR (c.EntityType = 'Equipment' AND c.EntityId IN (
-                                 SELECT Id FROM Equipment WHERE PersonId = @id))
-                          ORDER BY c.Id DESC
-                          LIMIT 300";
-                    cmd.Parameters.AddWithValue("@id", personId);
-                    using (var r = cmd.ExecuteReader())
-                        raw.Load(r);
-                }
-
-                return ChangeLogHumanizer.ToDisplayTable(conn, raw);
-            }
-        }
+        public static DataTable LoadChangeLog(string databasePath, int personId) =>
+            MovementLogQuery.LoadForPerson(databasePath, personId);
 
         private static void AddRow(DataTable table, string field, string value)
         {

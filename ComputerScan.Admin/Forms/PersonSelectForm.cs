@@ -34,46 +34,50 @@ namespace ComputerScan.Admin.Forms
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(440, 120);
+            ClientSize = new Size(460, 150);
+            MinimumSize = new Size(400, 140);
             Font = new Font("Segoe UI", 9f);
+            Padding = new Padding(12);
 
             var lbl = new Label
             {
                 Text = prompt,
-                Location = new Point(12, 12),
+                Dock = DockStyle.Top,
                 AutoSize = true,
-                MaximumSize = new Size(416, 0)
+                MaximumSize = new Size(440, 0),
+                Padding = new Padding(0, 0, 0, 8)
             };
             _cmb = new ComboBox
             {
-                Location = new Point(12, 36),
-                Width = 416,
-                DropDownStyle = ComboBoxStyle.DropDownList
+                Dock = DockStyle.Top,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Margin = new Padding(0, 0, 0, 8)
             };
-            foreach (var p in PersonListQuery.ListAll(databasePath))
+            foreach (var p in PersonListQuery.ListActive(databasePath))
                 _cmb.Items.Add(new PersonItem(p.Id, p.Fio));
             if (_cmb.Items.Count > 0) _cmb.SelectedIndex = 0;
 
-            var ok = new Button
+            var footer = new Panel
             {
-                Text = "OK",
-                DialogResult = DialogResult.OK,
-                Location = new Point(252, 72),
-                Size = new Size(80, 28)
+                Dock = DockStyle.Bottom,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(0, 8, 0, 0)
             };
-            var cancel = new Button
-            {
-                Text = "Отмена",
-                DialogResult = DialogResult.Cancel,
-                Location = new Point(348, 72),
-                Size = new Size(80, 28)
-            };
+            var cancel = DialogButtons.MakeDialogButton("Отмена", DialogResult.Cancel);
+            var ok = DialogButtons.MakeDialogButton("OK", DialogResult.OK);
             AcceptButton = ok;
             CancelButton = cancel;
-            Controls.Add(lbl);
-            Controls.Add(_cmb);
-            Controls.Add(ok);
-            Controls.Add(cancel);
+            footer.Controls.Add(DialogButtons.MakeDialogButtonBar(cancel, ok));
+
+            var body = new Panel { Dock = DockStyle.Fill };
+            body.Controls.Add(_cmb);
+            body.Controls.Add(lbl);
+
+            Controls.Add(footer);
+            Controls.Add(body);
+
+            DialogButtons.AttachAutoSizeOnShown(this);
         }
 
         private sealed class PersonItem
@@ -86,6 +90,7 @@ namespace ComputerScan.Admin.Forms
 
             public int Id { get; }
             public string Fio { get; }
+
             public override string ToString() => Fio;
         }
     }

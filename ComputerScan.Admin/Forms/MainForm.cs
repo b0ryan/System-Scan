@@ -10,6 +10,12 @@ namespace ComputerScan.Admin.Forms
 {
     public sealed class MainForm : Form
     {
+        private enum MainListMode
+        {
+            Persons,
+            Equipment
+        }
+
         private readonly string _appDir;
         private AdminConfig _config;
         private readonly DataGridView _grid;
@@ -18,6 +24,7 @@ namespace ComputerScan.Admin.Forms
         private readonly Button _btnEquipWarehouse;
         private readonly Button _btnEquipWriteOff;
         private readonly Button _btnEquipEditModel;
+        private readonly Button _btnEquipEditInv;
         private readonly DataGridView _snapshotGrid;
         private readonly DataGridView _changeLogGrid;
         private readonly TabControl _detailTabs;
@@ -25,14 +32,25 @@ namespace ComputerScan.Admin.Forms
         private readonly TextBox _txtSearch;
         private readonly FlowLayoutPanel _toolbar;
         private readonly FlowLayoutPanel _equipToolbar;
+        private readonly FlowLayoutPanel _personToolbar;
+        private readonly CheckBox _chkShowArchived;
+        private readonly Button _btnPersonCard;
+        private readonly Button _btnArchivePerson;
+        private readonly Button _btnRestorePerson;
+        private readonly RadioButton _rbListPersons;
+        private readonly RadioButton _rbListEquipment;
+        private readonly DataGridView _unitInfoGrid;
+        private readonly Button _btnEquipEditVipNet;
+        private MainListMode _listMode = MainListMode.Persons;
         private int? _selectedPersonId;
+        private int? _selectedEquipmentId;
 
         public MainForm(string appDir, AdminConfig config)
         {
             _appDir = appDir;
             _config = config;
 
-            Text = "ComputerScan — администрирование";
+            Text = "ComputerScan — приложение администратора";
             MinimumSize = new Size(960, 600);
             ClientSize = new Size(1050, 700);
             StartPosition = FormStartPosition.CenterScreen;
@@ -52,9 +70,10 @@ namespace ComputerScan.Admin.Forms
 
             _toolbar.Controls.Add(MakeButton("Импорт", OnImport));
             _toolbar.Controls.Add(MakeButton("Справочник", OnReference));
-            _toolbar.Controls.Add(MakeButton("Собрать комплект сотрудника", OnKit));
+            _toolbar.Controls.Add(MakeButton("Собрать приложение сотрудника", OnKit));
             _toolbar.Controls.Add(MakeButton("Техника вне состава", OnDisposition));
             _toolbar.Controls.Add(MakeButton("Неполноценные АРМ", OnIncompleteArm));
+            _toolbar.Controls.Add(MakeButton("Проверки", OnIntegrityChecks));
             _toolbar.Controls.Add(MakeButton("Отчёты", OnReportsStub));
             _toolbar.Controls.Add(MakeButton("Настройки", OnSettings));
 
@@ -70,36 +89,88 @@ namespace ComputerScan.Admin.Forms
             searchBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             searchBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             searchBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            searchBar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            searchBar.RowStyles.Add(new RowStyle(SizeType.Absolute, 32f));
 
             var lbl = new Label
             {
-                Text = "Поиск (ФИО / инв. №):",
-                AutoSize = true,
-                Anchor = AnchorStyles.Left,
-                Margin = new Padding(0, 6, 10, 0)
+                Text = "Поиск (ФИО / инв. № / ViPNet):",
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Margin = new Padding(0, 0, 10, 0)
             };
             _txtSearch = new TextBox
             {
-                Dock = DockStyle.Fill,
-                Margin = new Padding(0, 3, 8, 0),
+                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
+                Height = 23,
+                Margin = new Padding(0, 5, 8, 0),
                 MinimumSize = new Size(80, 0)
             };
-            var btnSearch = new Button
-            {
-                Text = "Найти",
-                AutoSize = true,
-                Anchor = AnchorStyles.Left,
-                Margin = new Padding(0, 2, 0, 0)
-            };
-            btnSearch.Click += (s, e) => ReloadGrid(_txtSearch.Text.Trim());
+            var btnSearch = DialogButtons.MakeBarButton("Найти");
+            btnSearch.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+            btnSearch.Margin = new Padding(0, 3, 0, 0);
+            btnSearch.Click += (s, e) => ReloadMainList(_txtSearch.Text.Trim());
             _txtSearch.KeyDown += (s, e) =>
             {
-                if (e.KeyCode == Keys.Enter) ReloadGrid(_txtSearch.Text.Trim());
+                if (e.KeyCode == Keys.Enter) ReloadMainList(_txtSearch.Text.Trim());
             };
             searchBar.Controls.Add(lbl, 0, 0);
             searchBar.Controls.Add(_txtSearch, 1, 0);
             searchBar.Controls.Add(btnSearch, 2, 0);
+
+            _personToolbar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(8, 0, 8, 8),
+                WrapContents = true
+            };
+            _chkShowArchived = new CheckBox
+            {
+                Text = "Показать архив",
+                AutoSize = true,
+                Margin = new Padding(0, 6, 20, 0)
+            };
+            _chkShowArchived.CheckedChanged += (s, e) => ReloadMainList(_txtSearch.Text.Trim());
+
+            var listModeBar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(8, 0, 8, 4),
+                WrapContents = true
+            };
+            _rbListPersons = new RadioButton
+            {
+                Text = "Сотрудники",
+                AutoSize = true,
+                Checked = true,
+                Margin = new Padding(0, 4, 24, 0)
+            };
+            _rbListEquipment = new RadioButton
+            {
+                Text = "Техника",
+                AutoSize = true,
+                Margin = new Padding(0, 4, 0, 0)
+            };
+            _rbListPersons.CheckedChanged += (s, e) =>
+            {
+                if (_rbListPersons.Checked) SetMainListMode(MainListMode.Persons);
+            };
+            _rbListEquipment.CheckedChanged += (s, e) =>
+            {
+                if (_rbListEquipment.Checked) SetMainListMode(MainListMode.Equipment);
+            };
+            listModeBar.Controls.Add(_rbListPersons);
+            listModeBar.Controls.Add(_rbListEquipment);
+            _btnPersonCard = MakeButton("Карточка АРМ", OnPersonCard);
+            _btnArchivePerson = MakeButton("В архив", OnArchivePerson);
+            _btnRestorePerson = MakeButton("Восстановить из архива", OnRestorePerson);
+            _personToolbar.Controls.Add(_chkShowArchived);
+            _personToolbar.Controls.Add(_btnPersonCard);
+            _personToolbar.Controls.Add(_btnArchivePerson);
+            _personToolbar.Controls.Add(_btnRestorePerson);
 
             _grid = new DataGridView
             {
@@ -114,8 +185,22 @@ namespace ComputerScan.Admin.Forms
                 BorderStyle = BorderStyle.None
             };
             ApplyGridLayout(_grid);
-            _grid.SelectionChanged += OnPersonSelectionChanged;
-            _grid.DataBindingComplete += OnPersonGridBound;
+            _grid.SelectionChanged += OnMainListSelectionChanged;
+            _grid.DataBindingComplete += OnMainListGridBound;
+
+            _unitInfoGrid = CreateReadOnlyGrid();
+            _unitInfoGrid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
+            _unitInfoGrid.DataBindingComplete += (s, e) =>
+            {
+                if (_unitInfoGrid.Columns.Contains("Поле"))
+                {
+                    _unitInfoGrid.Columns["Поле"].Width = 220;
+                    _unitInfoGrid.Columns["Поле"].AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+                }
+
+                if (_unitInfoGrid.Columns.Contains("Значение"))
+                    _unitInfoGrid.Columns["Значение"].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+            };
 
             _equipmentGrid = CreateReadOnlyGrid();
             _equipmentGrid.SelectionChanged += (s, e) => UpdateEquipmentButtons();
@@ -125,6 +210,9 @@ namespace ComputerScan.Admin.Forms
             _snapshotGrid.DataBindingComplete += OnSnapshotGridBound;
 
             _changeLogGrid = CreateReadOnlyGrid();
+            ConfigureChangeLogGrid(_changeLogGrid);
+            _changeLogGrid.DataBindingComplete += OnChangeLogGridBound;
+            _changeLogGrid.ColumnWidthChanged += OnChangeLogColumnWidthChanged;
 
             _detailTabs = new TabControl { Dock = DockStyle.Fill };
             _detailTabs.TabPages.Add(new TabPage("Техника") { Padding = new Padding(4, 4, 4, 4) });
@@ -141,22 +229,31 @@ namespace ComputerScan.Admin.Forms
                 Padding = new Padding(4, 4, 4, 6),
                 WrapContents = true
             };
-            _btnEquipReassign = MakeEquipBarButton("Переставить сотруднику…");
-            _btnEquipWarehouse = MakeEquipBarButton("На склад…");
-            _btnEquipWriteOff = MakeEquipBarButton("Списать…");
-            _btnEquipEditModel = MakeEquipBarButton("Изменить модель…");
+            _btnEquipReassign = MakeEquipBarButton("Переставить сотруднику");
+            _btnEquipWarehouse = MakeEquipBarButton("На склад");
+            _btnEquipWriteOff = MakeEquipBarButton("Списать");
+            _btnEquipEditModel = MakeEquipBarButton("Изменить модель");
+            _btnEquipEditInv = MakeEquipBarButton("Изменить инв. №");
+            _btnEquipEditVipNet = MakeEquipBarButton("ViPNet");
             _btnEquipReassign.Click += OnEquipReassign;
             _btnEquipWarehouse.Click += OnEquipWarehouse;
             _btnEquipWriteOff.Click += OnEquipWriteOff;
             _btnEquipEditModel.Click += OnEquipEditModel;
+            _btnEquipEditInv.Click += OnEquipEditInv;
+            _btnEquipEditVipNet.Click += OnEquipEditVipNet;
             _equipToolbar.Controls.Add(_btnEquipReassign);
             _equipToolbar.Controls.Add(_btnEquipWarehouse);
             _equipToolbar.Controls.Add(_btnEquipWriteOff);
+            _equipToolbar.Controls.Add(_btnEquipEditInv);
             _equipToolbar.Controls.Add(_btnEquipEditModel);
+            _equipToolbar.Controls.Add(_btnEquipEditVipNet);
 
             var equipGridHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0) };
             _equipmentGrid.Dock = DockStyle.Fill;
+            _unitInfoGrid.Dock = DockStyle.Fill;
             equipGridHost.Controls.Add(_equipmentGrid);
+            equipGridHost.Controls.Add(_unitInfoGrid);
+            _unitInfoGrid.Visible = false;
             _detailTabs.TabPages[0].Controls.Add(equipGridHost);
             _detailTabs.TabPages[0].Controls.Add(_equipToolbar);
             _detailTabs.TabPages[1].Controls.Add(_snapshotGrid);
@@ -184,19 +281,107 @@ namespace ComputerScan.Admin.Forms
             strip.Items.Add(_status);
 
             Controls.Add(split);
+            Controls.Add(_personToolbar);
+            Controls.Add(listModeBar);
             Controls.Add(searchBar);
             Controls.Add(_toolbar);
             Controls.Add(strip);
 
-            ReloadGrid(null);
+            ApplyListModeUi();
+            ReloadMainList(null);
             UpdateStatus();
+            DialogButtons.AttachAutoSizeOnShown(this);
+        }
+
+        private void SetMainListMode(MainListMode mode)
+        {
+            if (_listMode == mode) return;
+            _listMode = mode;
+            ApplyListModeUi();
+            ReloadMainList(_txtSearch.Text.Trim());
+        }
+
+        private void ApplyListModeUi()
+        {
+            var persons = _listMode == MainListMode.Persons;
+            _personToolbar.Visible = persons;
+            _chkShowArchived.Visible = persons;
+            _unitInfoGrid.Visible = !persons;
+            _equipmentGrid.Visible = persons;
+            _detailTabs.TabPages[0].Text = persons ? "Техника" : "Единица";
+        }
+
+        private void OnMainListSelectionChanged(object sender, EventArgs e)
+        {
+            if (_listMode == MainListMode.Persons)
+                OnPersonSelectionChanged(sender, e);
+            else
+                OnEquipmentCatalogSelectionChanged(sender, e);
+        }
+
+        private void OnMainListGridBound(object sender, DataGridViewBindingCompleteEventArgs e)
+        {
+            if (_listMode == MainListMode.Persons)
+                OnPersonGridBound(sender, e);
+            else
+                OnEquipmentCatalogGridBound(sender, e);
+        }
+
+        private void OnEquipmentCatalogGridBound(object sender, DataGridViewBindingCompleteEventArgs e)
+        {
+            if (_grid.Columns.Contains("Id"))
+            {
+                _grid.Columns["Id"].Visible = false;
+                _grid.Columns["Id"].Width = 1;
+            }
+
+            UpdateEquipmentButtons();
+        }
+
+        private void OnEquipmentCatalogSelectionChanged(object sender, EventArgs e)
+        {
+            _selectedEquipmentId = null;
+            _selectedPersonId = null;
+            if (_grid.CurrentRow == null || _grid.CurrentRow.IsNewRow)
+            {
+                ClearDetailPanel();
+                return;
+            }
+
+            if (!_grid.Columns.Contains("Id") || _grid.CurrentRow.Cells["Id"].Value == null ||
+                _grid.CurrentRow.Cells["Id"].Value == DBNull.Value)
+            {
+                ClearDetailPanel();
+                return;
+            }
+
+            var equipId = Convert.ToInt32(_grid.CurrentRow.Cells["Id"].Value);
+            _selectedEquipmentId = equipId;
+            try
+            {
+                _unitInfoGrid.DataSource = EquipmentDetailQuery.LoadUnitRows(_config.DatabasePath, equipId);
+                _snapshotGrid.DataSource = EquipmentDetailQuery.LoadSnapshotRows(_config.DatabasePath, equipId);
+                _changeLogGrid.DataSource = MovementLogQuery.LoadForEquipment(_config.DatabasePath, equipId);
+                _detailTabs.TabPages[2].Text = "Журнал изменений (" + _changeLogGrid.Rows.Count + ")";
+                var row = EquipmentAdminService.Load(_config.DatabasePath, equipId);
+                _selectedPersonId = row?.PersonId;
+            }
+            catch (Exception ex)
+            {
+                ClearDetailPanel();
+                MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+
+            UpdateEquipmentButtons();
         }
 
         private void RefreshToolbarLayout()
         {
             DialogButtons.RefreshAutoSizedButtons(_toolbar);
+            DialogButtons.RefreshAutoSizedButtons(_personToolbar);
             DialogButtons.RefreshAutoSizedButtons(_equipToolbar);
             _toolbar.PerformLayout();
+            _personToolbar.PerformLayout();
             _equipToolbar.PerformLayout();
         }
 
@@ -255,6 +440,125 @@ namespace ComputerScan.Admin.Forms
                 _grid.Columns["Id"].Visible = false;
                 _grid.Columns["Id"].Width = 1;
             }
+
+            if (_grid.Columns.Contains("IsArchived"))
+            {
+                _grid.Columns["IsArchived"].Visible = false;
+                _grid.Columns["IsArchived"].Width = 1;
+            }
+
+            UpdatePersonActionButtons();
+        }
+
+        private void UpdatePersonActionButtons()
+        {
+            var hasRow = _grid.CurrentRow != null && !_grid.CurrentRow.IsNewRow &&
+                         _grid.Columns.Contains("Id") &&
+                         _grid.CurrentRow.Cells["Id"].Value != null &&
+                         _grid.CurrentRow.Cells["Id"].Value != DBNull.Value;
+            if (!hasRow)
+            {
+                _btnPersonCard.Enabled = false;
+                _btnArchivePerson.Enabled = false;
+                _btnRestorePerson.Enabled = false;
+                return;
+            }
+
+            var archived = _grid.Columns.Contains("IsArchived") &&
+                           _grid.CurrentRow.Cells["IsArchived"].Value != null &&
+                           _grid.CurrentRow.Cells["IsArchived"].Value != DBNull.Value &&
+                           Convert.ToInt32(_grid.CurrentRow.Cells["IsArchived"].Value) != 0;
+            _btnRestorePerson.Enabled = archived;
+            _btnPersonCard.Enabled = !archived;
+            _btnArchivePerson.Enabled = !archived;
+        }
+
+        private bool TryGetSelectedPersonId(out int personId)
+        {
+            personId = 0;
+            if (_grid.CurrentRow == null || _grid.CurrentRow.IsNewRow) return false;
+            if (_grid.Columns.Contains("Id") && _grid.CurrentRow.Cells["Id"].Value != null &&
+                _grid.CurrentRow.Cells["Id"].Value != DBNull.Value)
+            {
+                personId = Convert.ToInt32(_grid.CurrentRow.Cells["Id"].Value);
+                return true;
+            }
+
+            return false;
+        }
+
+        private void OnPersonCard(object sender, EventArgs e)
+        {
+            if (!TryGetSelectedPersonId(out var personId)) return;
+            PersonCardRow row;
+            try
+            {
+                row = PersonAdminService.Load(_config.DatabasePath, personId);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (row == null || row.IsArchived) return;
+
+            using (var dlg = new PersonCardForm(row))
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    PersonAdminService.UpdateCard(_config.DatabasePath, personId, dlg.Fio, dlg.Kabinet,
+                        dlg.Address);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+            }
+
+            ReloadMainList(_txtSearch.Text.Trim());
+            OnPersonSelectionChanged(null, EventArgs.Empty);
+        }
+
+        private void OnArchivePerson(object sender, EventArgs e)
+        {
+            if (!TryGetSelectedPersonId(out var personId)) return;
+            var dr = MessageBox.Show(
+                "Переместить АРМ в архив?\n\nТехника, которая была на АРМ, попадёт в «Техника вне состава» (склад не назначается автоматически).",
+                Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            if (dr != DialogResult.Yes) return;
+
+            try
+            {
+                PersonAdminService.Archive(_config.DatabasePath, personId);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            ReloadMainList(_txtSearch.Text.Trim());
+        }
+
+        private void OnRestorePerson(object sender, EventArgs e)
+        {
+            if (!TryGetSelectedPersonId(out var personId)) return;
+            try
+            {
+                PersonAdminService.RestoreFromArchive(_config.DatabasePath, personId);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            _chkShowArchived.Checked = false;
+            ReloadMainList(_txtSearch.Text.Trim());
+            OnPersonSelectionChanged(null, EventArgs.Empty);
         }
 
         private void OnEquipmentGridBound(object sender, DataGridViewBindingCompleteEventArgs e)
@@ -272,11 +576,34 @@ namespace ComputerScan.Admin.Forms
 
         private void UpdateEquipmentButtons()
         {
-            var ok = TryGetSelectedOnArmEquipmentId(out _);
+            var ok = TryGetSelectedOnArmEquipmentId(out var equipId);
             if (_btnEquipReassign != null) _btnEquipReassign.Enabled = ok;
             if (_btnEquipWarehouse != null) _btnEquipWarehouse.Enabled = ok;
             if (_btnEquipWriteOff != null) _btnEquipWriteOff.Enabled = ok;
             if (_btnEquipEditModel != null) _btnEquipEditModel.Enabled = ok;
+            if (_btnEquipEditInv != null)
+                _btnEquipEditInv.Enabled = TryGetSelectedEquipmentId(out _);
+            var vipOk = false;
+            if (ok && TryGetSelectedEquipmentId(out equipId))
+            {
+                VipNetSnapshotFields vip;
+                vipOk = EquipmentDetailQuery.TryLoadVipNetFields(_config.DatabasePath, equipId, out vip);
+            }
+
+            if (_btnEquipEditVipNet != null) _btnEquipEditVipNet.Enabled = vipOk;
+        }
+
+        private bool TryGetSelectedEquipmentId(out int equipmentId)
+        {
+            equipmentId = 0;
+            if (_listMode == MainListMode.Equipment)
+            {
+                if (!_selectedEquipmentId.HasValue) return false;
+                equipmentId = _selectedEquipmentId.Value;
+                return true;
+            }
+
+            return TryGetSelectedOnArmEquipmentId(out equipmentId);
         }
 
         private static Button MakeEquipBarButton(string text) => DialogButtons.MakeBarButton(text);
@@ -284,23 +611,67 @@ namespace ComputerScan.Admin.Forms
         private bool TryGetSelectedOnArmEquipmentId(out int equipmentId)
         {
             equipmentId = 0;
+            if (_listMode == MainListMode.Equipment)
+            {
+                if (_grid.CurrentRow == null || _grid.CurrentRow.IsNewRow) return false;
+                if (!_grid.Columns.Contains("Id")) return false;
+                if (_grid.Columns.Contains("Статус"))
+                {
+                    var st = _grid.CurrentRow.Cells["Статус"].Value as string;
+                    if (!string.Equals(st, "На АРМ", StringComparison.Ordinal)) return false;
+                }
+
+                var v = _grid.CurrentRow.Cells["Id"].Value;
+                if (v == null || v == DBNull.Value) return false;
+                equipmentId = Convert.ToInt32(v);
+                return true;
+            }
+
             if (_equipmentGrid.CurrentRow == null || _equipmentGrid.CurrentRow.IsNewRow) return false;
             if (!_equipmentGrid.Columns.Contains("Id")) return false;
-            var v = _equipmentGrid.CurrentRow.Cells["Id"].Value;
-            if (v == null || v == DBNull.Value) return false;
-            equipmentId = Convert.ToInt32(v);
+            var v2 = _equipmentGrid.CurrentRow.Cells["Id"].Value;
+            if (v2 == null || v2 == DBNull.Value) return false;
+            equipmentId = Convert.ToInt32(v2);
             return true;
+        }
+
+        private int? GetOwnerPersonIdForEquipActions(int equipmentId)
+        {
+            if (_listMode == MainListMode.Persons && _selectedPersonId.HasValue)
+                return _selectedPersonId;
+            var row = EquipmentAdminService.Load(_config.DatabasePath, equipmentId);
+            return row?.PersonId;
+        }
+
+        private string GetSelectedEquipInventoryNumber()
+        {
+            if (_listMode == MainListMode.Equipment && _grid.CurrentRow != null)
+                return _grid.CurrentRow.Cells["Инв. №"].Value as string ?? "";
+            if (_equipmentGrid.CurrentRow != null)
+                return _equipmentGrid.CurrentRow.Cells["Инв. №"].Value as string ?? "";
+            return "";
+        }
+
+        private void RefreshAfterEquipmentAction()
+        {
+            ReloadMainList(_txtSearch.Text.Trim());
+            if (_listMode == MainListMode.Equipment)
+                OnEquipmentCatalogSelectionChanged(null, EventArgs.Empty);
+            else
+                OnPersonSelectionChanged(null, EventArgs.Empty);
         }
 
         private void OnEquipReassign(object sender, EventArgs e)
         {
-            if (!_selectedPersonId.HasValue || !TryGetSelectedOnArmEquipmentId(out var equipId)) return;
-            var inv = _equipmentGrid.CurrentRow.Cells["Инв. №"].Value as string ?? "";
+            if (!TryGetSelectedOnArmEquipmentId(out var equipId)) return;
+            var ownerPersonId = GetOwnerPersonIdForEquipActions(equipId);
+            if (!ownerPersonId.HasValue) return;
+            var inv = GetSelectedEquipInventoryNumber();
             using (var pick = new PersonSelectForm(_config.DatabasePath, "Перестановка техники",
                        "Новый сотрудник:"))
             {
                 if (pick.ShowDialog(this) != DialogResult.OK || !pick.SelectedPersonId.HasValue) return;
-                if (pick.SelectedPersonId.Value == _selectedPersonId.Value)
+                if (pick.SelectedPersonId.Value == ownerPersonId.Value)
                 {
                     MessageBox.Show("Выберите другого сотрудника.", Text, MessageBoxButtons.OK,
                         MessageBoxIcon.Information);
@@ -308,7 +679,7 @@ namespace ComputerScan.Admin.Forms
                 }
 
                 var armIssues = ArmCompletenessChecker.ValidateEquipmentMove(_config.DatabasePath, equipId,
-                    _selectedPersonId.Value, pick.SelectedPersonId.Value);
+                    ownerPersonId.Value, pick.SelectedPersonId.Value);
                 if (armIssues.Count > 0 &&
                     !IncompleteArmWarningForm.AskProceedDespiteWarning(this, armIssues))
                     return;
@@ -320,8 +691,7 @@ namespace ComputerScan.Admin.Forms
                 try
                 {
                     EquipmentAdminService.AssignToPerson(_config.DatabasePath, equipId, pick.SelectedPersonId.Value);
-                    OnPersonSelectionChanged(null, EventArgs.Empty);
-                    ReloadGrid(_txtSearch.Text.Trim());
+                    RefreshAfterEquipmentAction();
                 }
                 catch (Exception ex)
                 {
@@ -332,10 +702,12 @@ namespace ComputerScan.Admin.Forms
 
         private void OnEquipWarehouse(object sender, EventArgs e)
         {
-            if (!_selectedPersonId.HasValue || !TryGetSelectedOnArmEquipmentId(out var equipId)) return;
-            var inv = _equipmentGrid.CurrentRow.Cells["Инв. №"].Value as string ?? "";
+            if (!TryGetSelectedOnArmEquipmentId(out var equipId)) return;
+            var ownerPersonId = GetOwnerPersonIdForEquipActions(equipId);
+            if (!ownerPersonId.HasValue) return;
+            var inv = GetSelectedEquipInventoryNumber();
             var armIssues = ArmCompletenessChecker.ValidateRemovalFromPerson(_config.DatabasePath, equipId,
-                _selectedPersonId.Value);
+                ownerPersonId.Value);
             if (armIssues.Count > 0 &&
                 !IncompleteArmWarningForm.AskProceedDespiteWarning(this, armIssues))
                 return;
@@ -356,8 +728,7 @@ namespace ComputerScan.Admin.Forms
                 try
                 {
                     EquipmentAdminService.MoveToWarehouse(_config.DatabasePath, equipId, wh.WarehouseName);
-                    OnPersonSelectionChanged(null, EventArgs.Empty);
-                    ReloadGrid(_txtSearch.Text.Trim());
+                    RefreshAfterEquipmentAction();
                 }
                 catch (Exception ex)
                 {
@@ -368,10 +739,12 @@ namespace ComputerScan.Admin.Forms
 
         private void OnEquipWriteOff(object sender, EventArgs e)
         {
-            if (!_selectedPersonId.HasValue || !TryGetSelectedOnArmEquipmentId(out var equipId)) return;
-            var inv = _equipmentGrid.CurrentRow.Cells["Инв. №"].Value as string ?? "";
+            if (!TryGetSelectedOnArmEquipmentId(out var equipId)) return;
+            var ownerPersonId = GetOwnerPersonIdForEquipActions(equipId);
+            if (!ownerPersonId.HasValue) return;
+            var inv = GetSelectedEquipInventoryNumber();
             var armIssues = ArmCompletenessChecker.ValidateRemovalFromPerson(_config.DatabasePath, equipId,
-                _selectedPersonId.Value);
+                ownerPersonId.Value);
             if (armIssues.Count > 0 &&
                 !IncompleteArmWarningForm.AskProceedDespiteWarning(this, armIssues))
                 return;
@@ -391,8 +764,7 @@ namespace ComputerScan.Admin.Forms
             try
             {
                 EquipmentAdminService.WriteOff(_config.DatabasePath, equipId, comment);
-                OnPersonSelectionChanged(null, EventArgs.Empty);
-                ReloadGrid(_txtSearch.Text.Trim());
+                RefreshAfterEquipmentAction();
             }
             catch (Exception ex)
             {
@@ -400,11 +772,45 @@ namespace ComputerScan.Admin.Forms
             }
         }
 
+        private void OnEquipEditInv(object sender, EventArgs e)
+        {
+            if (!TryGetSelectedEquipmentId(out var equipId)) return;
+            var inv = GetSelectedEquipInventoryNumber();
+            using (var prompt = new TextPromptForm("Инвентарный номер", "Новый инв. № (было: " + inv + ")", inv))
+            {
+                if (prompt.ShowDialog(this) != DialogResult.OK) return;
+                var newInv = (prompt.Value ?? "").Trim();
+                if (string.Equals(newInv, inv.Trim(), StringComparison.Ordinal))
+                    return;
+
+                var dr = MessageBox.Show(
+                    "Сменить инв. № с «" + inv + "» на «" + newInv + "»?",
+                    Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (dr != DialogResult.Yes) return;
+                try
+                {
+                    EquipmentAdminService.UpdateInventoryNumber(_config.DatabasePath, equipId, newInv);
+                    RefreshAfterEquipmentAction();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+        }
+
         private void OnEquipEditModel(object sender, EventArgs e)
         {
             if (!TryGetSelectedOnArmEquipmentId(out var equipId)) return;
-            var inv = _equipmentGrid.CurrentRow.Cells["Инв. №"].Value as string ?? "";
-            var current = _equipmentGrid.CurrentRow.Cells["Модель"].Value as string ?? "";
+            var inv = GetSelectedEquipInventoryNumber();
+            string current;
+            if (_listMode == MainListMode.Equipment)
+            {
+                var row = EquipmentAdminService.Load(_config.DatabasePath, equipId);
+                current = row?.Model ?? "";
+            }
+            else
+                current = _equipmentGrid.CurrentRow.Cells["Модель"].Value as string ?? "";
             using (var prompt = new TextPromptForm("Модель техники", "Инв. № " + inv, current))
             {
                 if (prompt.ShowDialog(this) != DialogResult.OK) return;
@@ -415,7 +821,29 @@ namespace ComputerScan.Admin.Forms
                 try
                 {
                     EquipmentAdminService.UpdateModel(_config.DatabasePath, equipId, prompt.Value);
-                    OnPersonSelectionChanged(null, EventArgs.Empty);
+                    RefreshAfterEquipmentAction();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+        }
+
+        private void OnEquipEditVipNet(object sender, EventArgs e)
+        {
+            if (!TryGetSelectedEquipmentId(out var equipId)) return;
+            VipNetSnapshotFields initial;
+            if (!EquipmentDetailQuery.TryLoadVipNetFields(_config.DatabasePath, equipId, out initial))
+                return;
+
+            using (var dlg = new VipNetEditForm(initial))
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK || dlg.Fields == null) return;
+                try
+                {
+                    ScanSnapshotVipNetService.UpdateVipNet(_config.DatabasePath, equipId, dlg.Fields);
+                    RefreshAfterEquipmentAction();
                 }
                 catch (Exception ex)
                 {
@@ -435,9 +863,35 @@ namespace ComputerScan.Admin.Forms
                 _snapshotGrid.Columns["Значение"].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         }
 
+        private static void ConfigureChangeLogGrid(DataGridView grid)
+        {
+            grid.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+            grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
+            grid.RowTemplate.MinimumHeight = 26;
+        }
+
+        private void OnChangeLogGridBound(object sender, DataGridViewBindingCompleteEventArgs e)
+        {
+            foreach (DataGridViewColumn col in _changeLogGrid.Columns)
+                col.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+            if (_changeLogGrid.Columns.Contains("Детали"))
+                _changeLogGrid.Columns["Детали"].FillWeight = 240;
+            ResizeChangeLogRows();
+        }
+
+        private void OnChangeLogColumnWidthChanged(object sender, DataGridViewColumnEventArgs e) =>
+            ResizeChangeLogRows();
+
+        private void ResizeChangeLogRows()
+        {
+            if (_changeLogGrid.Rows.Count == 0) return;
+            _changeLogGrid.AutoResizeRows(DataGridViewAutoSizeRowsMode.AllCells);
+        }
+
         private void OnPersonSelectionChanged(object sender, EventArgs e)
         {
             _selectedPersonId = null;
+            _selectedEquipmentId = null;
             if (_grid.CurrentRow == null || _grid.CurrentRow.IsNewRow)
             {
                 ClearDetailPanel();
@@ -473,31 +927,66 @@ namespace ComputerScan.Admin.Forms
                 ClearDetailPanel();
                 MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
+
+            UpdatePersonActionButtons();
         }
 
         private void ClearDetailPanel()
         {
+            _selectedEquipmentId = null;
             _equipmentGrid.DataSource = null;
+            _unitInfoGrid.DataSource = null;
             _snapshotGrid.DataSource = null;
             _changeLogGrid.DataSource = null;
             _detailTabs.TabPages[0].Text = "Техника";
             _detailTabs.TabPages[2].Text = "Журнал изменений";
         }
 
-        private void ReloadGrid(string filter)
+        private void ReloadMainList(string filter)
+        {
+            if (_listMode == MainListMode.Equipment)
+            {
+                ReloadEquipmentCatalog(filter);
+                return;
+            }
+
+            ReloadPersonList(filter);
+        }
+
+        private void ReloadEquipmentCatalog(string filter)
         {
             try
             {
+                _grid.DataSource = EquipmentCatalogQuery.LoadAll(_config.DatabasePath, filter);
+                if (_grid.Rows.Count > 0)
+                    _grid.Rows[0].Selected = true;
+                else
+                    ClearDetailPanel();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void ReloadPersonList(string filter)
+        {
+            try
+            {
+                var showArchived = _chkShowArchived.Checked;
                 using (var conn = DatabaseInitializer.Open(_config.DatabasePath))
                 using (var cmd = conn.CreateCommand())
                 {
+                    var archiveFilter = showArchived ? "" : " AND COALESCE(p.IsArchived, 0) = 0";
                     if (string.IsNullOrWhiteSpace(filter))
                     {
                         cmd.CommandText =
                             @"SELECT p.Id, p.Fio AS ""ФИО"", p.Kabinet AS ""Кабинет"", p.Address AS ""Адрес"",
                                      p.LastScanDate AS ""Дата сбора"",
-                                     (SELECT COUNT(*) FROM Equipment e WHERE e.PersonId = p.Id AND e.Status = 'OnArm') AS ""Ед. техники""
+                                     (SELECT COUNT(*) FROM Equipment e WHERE e.PersonId = p.Id AND e.Status = 'OnArm') AS ""Ед. техники"",
+                                     COALESCE(p.IsArchived, 0) AS IsArchived
                               FROM Person p
+                              WHERE 1=1" + archiveFilter + @"
                               ORDER BY p.Fio";
                     }
                     else
@@ -505,10 +994,22 @@ namespace ComputerScan.Admin.Forms
                         cmd.CommandText =
                             @"SELECT DISTINCT p.Id, p.Fio AS ""ФИО"", p.Kabinet AS ""Кабинет"", p.Address AS ""Адрес"",
                                      p.LastScanDate AS ""Дата сбора"",
-                                     (SELECT COUNT(*) FROM Equipment e2 WHERE e2.PersonId = p.Id AND e2.Status = 'OnArm') AS ""Ед. техники""
+                                     (SELECT COUNT(*) FROM Equipment e2 WHERE e2.PersonId = p.Id AND e2.Status = 'OnArm') AS ""Ед. техники"",
+                                     COALESCE(p.IsArchived, 0) AS IsArchived
                               FROM Person p
                               LEFT JOIN Equipment eq ON eq.PersonId = p.Id
-                              WHERE p.Fio LIKE @f OR eq.InventoryNumber LIKE @f
+                              WHERE (p.Fio LIKE @f OR eq.InventoryNumber LIKE @f
+                                  OR EXISTS (
+                                      SELECT 1 FROM Equipment ex
+                                      LEFT JOIN EquipmentInventoryHistory hx ON hx.EquipmentId = ex.Id
+                                      WHERE ex.PersonId = p.Id
+                                        AND (ex.InventoryNumber LIKE @f
+                                             OR hx.OldInventoryNumber LIKE @f
+                                             OR hx.NewInventoryNumber LIKE @f))
+                                  OR EXISTS (
+                                      SELECT 1 FROM Equipment ex
+                                      INNER JOIN ScanSnapshot sx ON sx.EquipmentId = ex.Id
+                                      WHERE ex.PersonId = p.Id AND sx.VipNetNodeName LIKE @f))" + archiveFilter + @"
                               ORDER BY p.Fio";
                         cmd.Parameters.AddWithValue("@f", "%" + filter + "%");
                     }
@@ -565,7 +1066,7 @@ namespace ComputerScan.Admin.Forms
                 {
                     MessageBox.Show(string.Join(Environment.NewLine, importResult.Errors), Text,
                         MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    if (importResult.RowsApplied == 0) return;
+                    return;
                 }
 
                 var msg = "Всего строк: " + importResult.RowsTotal +
@@ -576,11 +1077,14 @@ namespace ComputerScan.Admin.Forms
                 else if (!string.IsNullOrEmpty(importResult.RenameError))
                     msg += "\n\n" + string.Join("\n", importResult.Warnings);
 
-                if (importResult.Warnings.Count > 0 && importResult.RenameSucceeded)
+                if (importResult.Warnings.Count > 0)
                     msg += "\n\n" + string.Join("\n", importResult.Warnings);
 
-                MessageBox.Show(msg, Text, MessageBoxButtons.OK,
-                    importResult.RenameSucceeded ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                var importIcon = MessageBoxIcon.Information;
+                if (!importResult.RenameSucceeded || importResult.Warnings.Count > 0)
+                    importIcon = MessageBoxIcon.Warning;
+
+                MessageBox.Show(msg, Text, MessageBoxButtons.OK, importIcon);
 
                 var armDlg = new List<string>();
                 foreach (var w in importResult.Warnings)
@@ -591,7 +1095,7 @@ namespace ComputerScan.Admin.Forms
                 if (armDlg.Count > 0)
                     IncompleteArmWarningForm.ShowWarning(this, armDlg);
 
-                ReloadGrid(_txtSearch.Text.Trim());
+                ReloadMainList(_txtSearch.Text.Trim());
             }
         }
 
@@ -654,7 +1158,7 @@ namespace ComputerScan.Admin.Forms
                     dlg.ShowDialog(this);
                 }
 
-                ReloadGrid(_txtSearch.Text.Trim());
+                ReloadMainList(_txtSearch.Text.Trim());
                 if (_selectedPersonId.HasValue)
                     OnPersonSelectionChanged(null, EventArgs.Empty);
             }
@@ -662,6 +1166,12 @@ namespace ComputerScan.Admin.Forms
             {
                 MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
+        }
+
+        private void OnIntegrityChecks(object sender, EventArgs e)
+        {
+            using (var dlg = new IntegrityChecksForm(_config.DatabasePath))
+                dlg.ShowDialog(this);
         }
 
         private void OnReportsStub(object sender, EventArgs e)
@@ -687,7 +1197,7 @@ namespace ComputerScan.Admin.Forms
                     MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
                 }
-                ReloadGrid(_txtSearch.Text.Trim());
+                ReloadMainList(_txtSearch.Text.Trim());
                 UpdateStatus();
             }
         }

@@ -1,5 +1,6 @@
 using System;
 using System.Data.SQLite;
+using ComputerScan.Admin.Services;
 
 namespace ComputerScan.Admin.Data
 {
@@ -9,6 +10,232 @@ namespace ComputerScan.Admin.Data
         {
             EnsureEquipmentSnapshotDetailColumn(conn);
             MigrateScanSnapshotToEquipmentId(conn);
+            EnsureEquipmentMovementLogTable(conn);
+            EnsurePersonIsArchivedColumn(conn);
+            EnsureEquipmentLastArmLocationColumns(conn);
+            MigratePersonArmUniqueTriple(conn);
+            EnsureEquipmentInventoryHistoryTable(conn);
+        }
+
+        private static void EnsureEquipmentInventoryHistoryTable(SQLiteConnection conn)
+        {
+            if (TableExists(conn, "EquipmentInventoryHistory")) return;
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = @"
+CREATE TABLE EquipmentInventoryHistory (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    EquipmentId INTEGER NOT NULL,
+    OldInventoryNumber TEXT NOT NULL,
+    NewInventoryNumber TEXT NOT NULL,
+    ChangedAt TEXT NOT NULL,
+    ChangedBy TEXT,
+    Source TEXT NOT NULL,
+    FOREIGN KEY (EquipmentId) REFERENCES Equipment(Id)
+);
+CREATE INDEX idx_invhist_equip ON EquipmentInventoryHistory(EquipmentId);
+CREATE INDEX idx_invhist_old ON EquipmentInventoryHistory(OldInventoryNumber);
+CREATE INDEX idx_invhist_new ON EquipmentInventoryHistory(NewInventoryNumber);";
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        private static void MigratePersonArmUniqueTriple(SQLiteConnection conn)
+        {
+            if (IndexExists(conn, "idx_person_arm_triple")) return;
+            if (!TableExists(conn, "Person")) return;
+
+            var createSql = GetTableCreateSql(conn, "Person") ?? "";
+            if (createSql.IndexOf("UNIQUE (Fio, Kabinet, Address)", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText =
+                        "CREATE UNIQUE INDEX IF NOT EXISTS idx_person_arm_triple ON Person (Fio, Kabinet, Address);";
+                    cmd.ExecuteNonQuery();
+                }
+
+                return;
+            }
+
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "PRAGMA foreign_keys=OFF";
+                cmd.ExecuteNonQuery();
+            }
+
+            var rows = new System.Collections.Generic.List<PersonMigrationRow>();
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText =
+                    @"SELECT Id, Fio, Kabinet, Address, VipNetPurpose, LastScanDate, UpdatedAt,
+                             COALESCE(IsArchived, 0) FROM Person ORDER BY Id";
+                using (var r = cmd.ExecuteReader())
+                {
+                    while (r.Read())
+                    {
+                        rows.Add(new PersonMigrationRow
+                        {
+                            Id = r.GetInt32(0),
+                            Fio = r.IsDBNull(1) ? "" : r.GetString(1),
+                            Kabinet = r.IsDBNull(2) ? "" : r.GetString(2),
+                            Address = r.IsDBNull(3) ? "" : r.GetString(3),
+                            VipNetPurpose = r.IsDBNull(4) ? "" : r.GetString(4),
+                            LastScanDate = r.IsDBNull(5) ? "" : r.GetString(5),
+                            UpdatedAt = r.IsDBNull(6) ? "" : r.GetString(6),
+                            IsArchived = r.GetInt32(7)
+                        });
+                    }
+                }
+            }
+
+            var usedTriples = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+            foreach (var row in rows)
+            {
+                row.Kabinet = (row.Kabinet ?? "").Trim();
+                row.Address = (row.Address ?? "").Trim();
+                row.Fio = PersonArmIdentity.AllocateUniqueFioInMemory(row.Fio, row.Kabinet, row.Address, usedTriples);
+                usedTriples.Add(PersonArmIdentity.MakeKey(row.Fio, row.Kabinet, row.Address));
+            }
+
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = @"
+CREATE TABLE Person_arm (
+    Id INTEGER PRIMARY KEY,
+    Fio TEXT NOT NULL,
+    Kabinet TEXT NOT NULL,
+    Address TEXT NOT NULL,
+    VipNetPurpose TEXT,
+    LastScanDate TEXT,
+    UpdatedAt TEXT,
+    IsArchived INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (Fio, Kabinet, Address)
+);";
+                cmd.ExecuteNonQuery();
+            }
+
+            foreach (var row in rows)
+            {
+                using (var ins = conn.CreateCommand())
+                {
+                    ins.CommandText =
+                        @"INSERT INTO Person_arm (Id, Fio, Kabinet, Address, VipNetPurpose, LastScanDate, UpdatedAt, IsArchived)
+                          VALUES (@id, @f, @k, @a, @vip, @scan, @upd, @arch)";
+                    ins.Parameters.AddWithValue("@id", row.Id);
+                    ins.Parameters.AddWithValue("@f", row.Fio);
+                    ins.Parameters.AddWithValue("@k", row.Kabinet);
+                    ins.Parameters.AddWithValue("@a", row.Address);
+                    ins.Parameters.AddWithValue("@vip", row.VipNetPurpose ?? "");
+                    ins.Parameters.AddWithValue("@scan", row.LastScanDate ?? "");
+                    ins.Parameters.AddWithValue("@upd", row.UpdatedAt ?? "");
+                    ins.Parameters.AddWithValue("@arch", row.IsArchived);
+                    ins.ExecuteNonQuery();
+                }
+            }
+
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "DROP TABLE Person; ALTER TABLE Person_arm RENAME TO Person;";
+                cmd.ExecuteNonQuery();
+                cmd.CommandText =
+                    "CREATE UNIQUE INDEX IF NOT EXISTS idx_person_arm_triple ON Person (Fio, Kabinet, Address);";
+                cmd.ExecuteNonQuery();
+                cmd.CommandText = "PRAGMA foreign_keys=ON";
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        private sealed class PersonMigrationRow
+        {
+            public int Id { get; set; }
+            public string Fio { get; set; }
+            public string Kabinet { get; set; }
+            public string Address { get; set; }
+            public string VipNetPurpose { get; set; }
+            public string LastScanDate { get; set; }
+            public string UpdatedAt { get; set; }
+            public int IsArchived { get; set; }
+        }
+
+        private static bool IndexExists(SQLiteConnection conn, string name)
+        {
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type='index' AND name=@n LIMIT 1";
+                cmd.Parameters.AddWithValue("@n", name);
+                return cmd.ExecuteScalar() != null;
+            }
+        }
+
+        private static string GetTableCreateSql(SQLiteConnection conn, string table)
+        {
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT sql FROM sqlite_master WHERE type='table' AND name=@n LIMIT 1";
+                cmd.Parameters.AddWithValue("@n", table);
+                var o = cmd.ExecuteScalar();
+                return o == null || o == DBNull.Value ? null : o.ToString();
+            }
+        }
+
+        private static void EnsurePersonIsArchivedColumn(SQLiteConnection conn)
+        {
+            if (ColumnExists(conn, "Person", "IsArchived")) return;
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "ALTER TABLE Person ADD COLUMN IsArchived INTEGER NOT NULL DEFAULT 0";
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        private static void EnsureEquipmentLastArmLocationColumns(SQLiteConnection conn)
+        {
+            if (!ColumnExists(conn, "Equipment", "LastArmKabinet"))
+            {
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "ALTER TABLE Equipment ADD COLUMN LastArmKabinet TEXT";
+                    cmd.ExecuteNonQuery();
+                }
+            }
+
+            if (!ColumnExists(conn, "Equipment", "LastArmAddress"))
+            {
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "ALTER TABLE Equipment ADD COLUMN LastArmAddress TEXT";
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        private static void EnsureEquipmentMovementLogTable(SQLiteConnection conn)
+        {
+            if (TableExists(conn, "EquipmentMovementLog")) return;
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = @"
+CREATE TABLE EquipmentMovementLog (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ChangedAt TEXT NOT NULL,
+    ChangedBy TEXT,
+    Source TEXT NOT NULL,
+    EventKind TEXT NOT NULL,
+    EquipmentId INTEGER,
+    EquipmentTypeLabel TEXT,
+    InventoryNumber TEXT,
+    FromText TEXT,
+    ToText TEXT,
+    Details TEXT,
+    FromPersonId INTEGER,
+    ToPersonId INTEGER
+);
+CREATE INDEX idx_movement_from_person ON EquipmentMovementLog(FromPersonId);
+CREATE INDEX idx_movement_to_person ON EquipmentMovementLog(ToPersonId);
+CREATE INDEX idx_movement_equipment ON EquipmentMovementLog(EquipmentId);";
+                cmd.ExecuteNonQuery();
+            }
         }
 
         private static void EnsureEquipmentSnapshotDetailColumn(SQLiteConnection conn)

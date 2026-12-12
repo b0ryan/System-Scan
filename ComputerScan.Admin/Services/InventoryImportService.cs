@@ -54,43 +54,67 @@ namespace ComputerScan.Admin.Services
                 if (!forceReimportFile && WasFileImported(conn, fileHash))
                     result.Warnings.Add("Этот файл уже импортировался ранее (совпадение хэша). Строки с тем же ФИО и датой сбора будут пропущены.");
 
-                var recordsToApply = ImportApplyPlanner.SelectRecordsToApply(conn, read.Records);
-                var applyByFio = new Dictionary<string, InventoryRecord>(StringComparer.CurrentCulture);
-                foreach (var r in recordsToApply)
+                var rowKinds = new ImportRowKind[read.Records.Count];
+                for (var ri = 0; ri < read.Records.Count; ri++)
                 {
+                    rowKinds[ri] = ImportRowPreparation.Classify(read.Records[ri]);
+                    ImportRowPreparation.ApplyFioSubstitution(read.Records[ri], rowKinds[ri]);
+                }
+
+                var recordsToApply = ImportApplyPlanner.SelectRecordsToApply(conn, read.Records, rowKinds);
+                var applyByArmKey = new Dictionary<string, InventoryRecord>(StringComparer.Ordinal);
+                for (var ri = 0; ri < read.Records.Count; ri++)
+                {
+                    if (rowKinds[ri] == ImportRowKind.DispositionOnly) continue;
+                    var r = read.Records[ri];
+                    if (!ImportApplyPlanner.ShouldApply(conn, r, rowKinds[ri])) continue;
                     if (!string.IsNullOrWhiteSpace(r.Fio))
-                        applyByFio[r.Fio.Trim()] = r;
+                        applyByArmKey[PersonArmIdentity.MakeKeyFromRecord(r)] = r;
                 }
 
                 using (var trans = conn.BeginTransaction())
                 {
                     try
                     {
-                        foreach (var rec in read.Records)
+                        for (var ri = 0; ri < read.Records.Count; ri++)
                         {
-                            if (string.IsNullOrWhiteSpace(rec.Fio))
+                            var rec = read.Records[ri];
+                            var kind = rowKinds[ri];
+                            var dedupFio = ImportRowPreparation.DedupFio(rec, kind);
+
+                            if (!ImportApplyPlanner.ShouldApply(conn, rec, kind) ||
+                                WasRowImported(conn, trans, dedupFio, rec.ScanDate))
                             {
-                                result.Errors.Add("Пропуск строки без ФИО (дата: " + rec.ScanDate + ").");
                                 result.RowsSkipped++;
                                 continue;
                             }
 
-                            if (WasRowImported(conn, trans, rec.Fio, rec.ScanDate))
+                            ImportRowPreparation.AddImportWarnings(result, rec, kind);
+
+                            if (kind == ImportRowKind.DispositionOnly)
                             {
-                                result.RowsSkipped++;
+                                var units = ImportRowPreparation.CollectArmUnits(rec);
+                                if (units.Count == 0)
+                                {
+                                    result.Warnings.Add("Строка «" + ImportRowPreparation.RowLabel(rec) +
+                                                        "»: нет техники для «Техника вне состава» — пропуск.");
+                                    result.RowsSkipped++;
+                                    continue;
+                                }
+
+                                ApplyEquipmentDisposition(conn, trans, rec, user, now, units);
+                                UpsertEquipmentSnapshots(conn, trans, null, rec, csvPath, now);
+                                InsertImportedRow(conn, trans, dedupFio, rec.ScanDate);
+                                result.RowsApplied++;
                                 continue;
                             }
 
                             long personId;
                             string existingScan;
-                            var isNewPerson = !TryGetPerson(conn, trans, rec.Fio, out personId, out existingScan);
-                            if (!isNewPerson && !ScanDateHelper.IsNewerThan(rec.ScanDate, existingScan))
-                            {
-                                result.RowsSkipped++;
-                                continue;
-                            }
+                            var isNewPerson = !PersonImportLookup.TryResolveActivePerson(conn, trans, rec, out personId,
+                                out existingScan);
 
-                            var armIssues = ArmImportValidator.ValidateRecord(conn, rec, applyByFio);
+                            var armIssues = ArmImportValidator.ValidateRecord(conn, rec, applyByArmKey);
                             if (armIssues.Count > 0)
                             {
                                 result.Warnings.Add(
@@ -99,13 +123,13 @@ namespace ComputerScan.Admin.Services
                             }
 
                             if (isNewPerson)
-                                personId = InsertPerson(conn, trans, rec, now);
+                                personId = InsertPerson(conn, trans, rec, now, result);
                             else
                                 UpdatePerson(conn, trans, personId, rec, now);
 
                             ApplyEquipment(conn, trans, personId, rec, user, now);
-                            UpsertEquipmentSnapshots(conn, trans, rec, csvPath, now);
-                            InsertImportedRow(conn, trans, rec.Fio, rec.ScanDate);
+                            UpsertEquipmentSnapshots(conn, trans, (int)personId, rec, csvPath, now);
+                            InsertImportedRow(conn, trans, dedupFio, rec.ScanDate);
                             result.RowsApplied++;
                         }
 
@@ -171,34 +195,30 @@ namespace ComputerScan.Admin.Services
             }
         }
 
-        private static bool TryGetPerson(SQLiteConnection conn, SQLiteTransaction trans, string fio, out long personId, out string lastScan)
+        private static long InsertPerson(SQLiteConnection conn, SQLiteTransaction trans, InventoryRecord rec, string now,
+            ImportResult result)
         {
-            personId = 0;
-            lastScan = null;
-            using (var cmd = conn.CreateCommand())
+            var storedFio = PersonArmIdentity.AllocateUniqueFio(conn, trans, rec.Fio, rec.Kabinet, rec.Address, null);
+            var csvFio = PersonArmIdentity.NormalizeFio(rec.Fio);
+            if (!string.Equals(storedFio, csvFio, StringComparison.Ordinal))
             {
-                cmd.Transaction = trans;
-                cmd.CommandText = "SELECT Id, LastScanDate FROM Person WHERE Fio = @f";
-                cmd.Parameters.AddWithValue("@f", fio);
-                using (var r = cmd.ExecuteReader())
-                {
-                    if (!r.Read()) return false;
-                    personId = r.GetInt64(0);
-                    lastScan = r.IsDBNull(1) ? null : r.GetString(1);
-                    return true;
-                }
+                result.Warnings.Add(
+                    "ФИО «" + csvFio + "» (каб. " + PersonArmIdentity.NormalizeKabinet(rec.Kabinet) + ") сохранено как «" +
+                    storedFio + "» — уникальность АРМ (ФИО + кабинет + адрес).");
             }
-        }
 
-        private static long InsertPerson(SQLiteConnection conn, SQLiteTransaction trans, InventoryRecord rec, string now)
-        {
             using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = trans;
                 cmd.CommandText =
                     @"INSERT INTO Person (Fio, Kabinet, Address, VipNetPurpose, LastScanDate, UpdatedAt)
                       VALUES (@fio, @kab, @addr, @vip, @scan, @upd)";
-                BindPerson(cmd, rec, now);
+                cmd.Parameters.AddWithValue("@fio", storedFio);
+                cmd.Parameters.AddWithValue("@kab", PersonArmIdentity.NormalizeKabinet(rec.Kabinet));
+                cmd.Parameters.AddWithValue("@addr", PersonArmIdentity.NormalizeAddress(rec.Address));
+                cmd.Parameters.AddWithValue("@vip", rec.VipNetPurpose ?? "");
+                cmd.Parameters.AddWithValue("@scan", rec.ScanDate ?? "");
+                cmd.Parameters.AddWithValue("@upd", now);
                 cmd.ExecuteNonQuery();
                 cmd.CommandText = "SELECT last_insert_rowid()";
                 cmd.Parameters.Clear();
@@ -230,7 +250,7 @@ namespace ComputerScan.Admin.Services
             cmd.Parameters.AddWithValue("@upd", now);
         }
 
-        private static void UpsertEquipmentSnapshots(SQLiteConnection conn, SQLiteTransaction trans,
+        private static void UpsertEquipmentSnapshots(SQLiteConnection conn, SQLiteTransaction trans, int? personId,
             InventoryRecord rec, string sourceFile, string importedAt)
         {
             var pcInv = (rec.PcInventoryNumber ?? "").Trim();
@@ -250,7 +270,20 @@ namespace ComputerScan.Admin.Services
             {
                 var pcId = EquipmentSnapshotService.FindEquipmentIdByInventory(conn, trans, pcInv);
                 if (pcId.HasValue)
+                {
+                    var oldSnap = EquipmentSnapshotService.TryLoadPcSnapshot(conn, trans, pcId.Value);
+                    if (oldSnap != null)
+                    {
+                        var diff = PcSnapshotDiffBuilder.Build(oldSnap, rec);
+                        if (!string.IsNullOrWhiteSpace(diff))
+                        {
+                            MovementLogWriter.LogPcSnapshot(conn, trans, "Import", pcId.Value, pcInv,
+                                personId, diff);
+                        }
+                    }
+
                     EquipmentSnapshotService.UpsertPcSnapshot(conn, trans, pcId.Value, rec, sourceFile, importedAt);
+                }
             }
 
             var monInv = (rec.MonitorInventoryNumber ?? "").Trim();
@@ -288,9 +321,16 @@ namespace ComputerScan.Admin.Services
                 EquipmentSnapshotService.UpdateEquipmentSnapshotDetail(conn, trans, prnInv, printSnap);
         }
 
+        private static void ApplyEquipmentDisposition(SQLiteConnection conn, SQLiteTransaction trans, InventoryRecord rec,
+            string user, string now, List<ArmUnit> units)
+        {
+            foreach (var u in units)
+                UpsertEquipmentUnitDisposition(conn, trans, u, rec.ScanDate);
+        }
+
         private static void ApplyEquipment(SQLiteConnection conn, SQLiteTransaction trans, long personId, InventoryRecord rec, string user, string now)
         {
-            var units = ArmCompositionParser.Parse(rec.ArmComposition);
+            var units = ImportRowPreparation.CollectArmUnits(rec);
             var importedInv = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var u in units)
             {
@@ -298,12 +338,30 @@ namespace ComputerScan.Admin.Services
                 UpsertEquipmentUnit(conn, trans, personId, u, rec.ScanDate, user, now);
             }
 
-            var toDisposition = new List<Tuple<long, string>>();
+            var personFio = MovementLogWriter.GetPersonFio(conn, trans, (int)personId);
+            var lastKab = "";
+            var lastAddr = "";
+            using (var locCmd = conn.CreateCommand())
+            {
+                locCmd.Transaction = trans;
+                locCmd.CommandText = "SELECT Kabinet, Address FROM Person WHERE Id = @id";
+                locCmd.Parameters.AddWithValue("@id", personId);
+                using (var lr = locCmd.ExecuteReader())
+                {
+                    if (lr.Read())
+                    {
+                        lastKab = lr.IsDBNull(0) ? "" : lr.GetString(0);
+                        lastAddr = lr.IsDBNull(1) ? "" : lr.GetString(1);
+                    }
+                }
+            }
+
+            var toDisposition = new List<Tuple<long, string, string>>();
             using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = trans;
                 cmd.CommandText =
-                    "SELECT Id, InventoryNumber FROM Equipment WHERE PersonId = @pid AND Status = @st";
+                    "SELECT Id, InventoryNumber, EquipmentType FROM Equipment WHERE PersonId = @pid AND Status = @st";
                 cmd.Parameters.AddWithValue("@pid", personId);
                 cmd.Parameters.AddWithValue("@st", EquipmentStatuses.OnArm);
                 using (var r = cmd.ExecuteReader())
@@ -313,7 +371,10 @@ namespace ComputerScan.Admin.Services
                         var id = r.GetInt64(0);
                         var inv = r.GetString(1);
                         if (!importedInv.Contains(inv))
-                            toDisposition.Add(Tuple.Create(id, inv));
+                        {
+                            var tp = r.IsDBNull(2) ? "" : r.GetString(2);
+                            toDisposition.Add(Tuple.Create(id, inv, tp));
+                        }
                     }
                 }
             }
@@ -323,32 +384,38 @@ namespace ComputerScan.Admin.Services
                 using (var cmd = conn.CreateCommand())
                 {
                     cmd.Transaction = trans;
-                    cmd.CommandText = "UPDATE Equipment SET Status = @st WHERE Id = @id";
+                    cmd.CommandText =
+                        "UPDATE Equipment SET Status = @st, LastArmKabinet = @lk, LastArmAddress = @la WHERE Id = @id";
                     cmd.Parameters.AddWithValue("@st", EquipmentStatuses.PendingDisposition);
+                    cmd.Parameters.AddWithValue("@lk", lastKab);
+                    cmd.Parameters.AddWithValue("@la", lastAddr);
                     cmd.Parameters.AddWithValue("@id", pair.Item1);
                     cmd.ExecuteNonQuery();
                 }
-                WriteChangeLog(conn, trans, user, "Import", "Equipment", pair.Item1, "Status",
-                    EquipmentStatuses.OnArm, EquipmentStatuses.PendingDisposition,
-                    "Нет в новом «Состав АРМ» (инв. " + pair.Item2 + ")");
+                MovementLogWriter.LogMove(conn, trans, "Import", pair.Item1, pair.Item3, pair.Item2,
+                    personFio, "", (int)personId, null,
+                    "Нет в новом «Состав АРМ»");
             }
         }
 
-        private static void UpsertEquipmentUnit(SQLiteConnection conn, SQLiteTransaction trans, long personId,
-            ArmUnit unit, string scanDate, string user, string now)
+        private static void UpsertEquipmentUnitDisposition(SQLiteConnection conn, SQLiteTransaction trans, ArmUnit unit,
+            string scanDate)
         {
-            long equipId = 0;
-            string oldPerson = null;
-            string oldModel = null;
-            string oldType = null;
-            string oldStatus = null;
+            if (unit == null || string.IsNullOrWhiteSpace(unit.InventoryNumber)) return;
 
+            long equipId = 0;
             var exists = false;
+            string oldPerson = null;
+            string oldType = null;
+            string oldModel = null;
+            string oldStatus = null;
+            string oldWarehouse = null;
+
             using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = trans;
                 cmd.CommandText =
-                    "SELECT Id, PersonId, EquipmentType, Model, Status FROM Equipment WHERE InventoryNumber = @inv";
+                    "SELECT Id, PersonId, EquipmentType, Model, Status, WarehouseName FROM Equipment WHERE InventoryNumber = @inv";
                 cmd.Parameters.AddWithValue("@inv", unit.InventoryNumber);
                 using (var r = cmd.ExecuteReader())
                 {
@@ -360,6 +427,97 @@ namespace ComputerScan.Admin.Services
                         oldType = r.IsDBNull(2) ? null : r.GetString(2);
                         oldModel = r.IsDBNull(3) ? null : r.GetString(3);
                         oldStatus = r.IsDBNull(4) ? null : r.GetString(4);
+                        oldWarehouse = r.IsDBNull(5) ? null : r.GetString(5);
+                    }
+                }
+            }
+
+            if (!exists)
+            {
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.Transaction = trans;
+                    cmd.CommandText =
+                        @"INSERT INTO Equipment (InventoryNumber, PersonId, EquipmentType, Model, Status, LastSeenScanDate)
+                          VALUES (@inv, NULL, @tp, @md, @st, @scan)";
+                    cmd.Parameters.AddWithValue("@inv", unit.InventoryNumber);
+                    cmd.Parameters.AddWithValue("@tp", unit.EquipmentType ?? "");
+                    cmd.Parameters.AddWithValue("@md", unit.Model ?? "");
+                    cmd.Parameters.AddWithValue("@st", EquipmentStatuses.PendingDisposition);
+                    cmd.Parameters.AddWithValue("@scan", scanDate ?? "");
+                    cmd.ExecuteNonQuery();
+                    cmd.CommandText = "SELECT last_insert_rowid()";
+                    cmd.Parameters.Clear();
+                    equipId = (long)cmd.ExecuteScalar();
+                }
+
+                MovementLogWriter.LogCreated(conn, trans, "Import", equipId, unit.EquipmentType, unit.InventoryNumber,
+                    null, "",
+                    "Импорт без карточки АРМ (нет ФИО и кабинета)");
+                return;
+            }
+
+            int? fromPersonId = null;
+            if (!string.IsNullOrEmpty(oldPerson) &&
+                int.TryParse(oldPerson, NumberStyles.Integer, CultureInfo.InvariantCulture, out var opid))
+                fromPersonId = opid;
+
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.Transaction = trans;
+                cmd.CommandText =
+                    @"UPDATE Equipment SET PersonId = NULL, EquipmentType = @tp, Model = @md, Status = @st,
+                      LastSeenScanDate = @scan, WarehouseName = NULL, DispositionNote = NULL WHERE Id = @id";
+                cmd.Parameters.AddWithValue("@tp", unit.EquipmentType ?? "");
+                cmd.Parameters.AddWithValue("@md", unit.Model ?? "");
+                cmd.Parameters.AddWithValue("@st", EquipmentStatuses.PendingDisposition);
+                cmd.Parameters.AddWithValue("@scan", scanDate ?? "");
+                cmd.Parameters.AddWithValue("@id", equipId);
+                cmd.ExecuteNonQuery();
+            }
+
+            if (oldStatus != EquipmentStatuses.PendingDisposition || fromPersonId.HasValue)
+            {
+                var fromText = ResolveImportFromText(conn, trans, oldPerson, oldStatus, oldWarehouse);
+                MovementLogWriter.LogMove(conn, trans, "Import", equipId, unit.EquipmentType, unit.InventoryNumber,
+                    fromText, "Вне состава", fromPersonId, null,
+                    "Импорт без карточки АРМ (нет ФИО и кабинета)");
+            }
+
+            var charDetails = BuildCharacteristicDetails(oldType, unit.EquipmentType, oldModel, unit.Model);
+            if (!string.IsNullOrEmpty(charDetails))
+                MovementLogWriter.LogCharacteristic(conn, trans, "Import", equipId, unit.EquipmentType,
+                    unit.InventoryNumber, fromPersonId, charDetails);
+        }
+
+        private static void UpsertEquipmentUnit(SQLiteConnection conn, SQLiteTransaction trans, long personId,
+            ArmUnit unit, string scanDate, string user, string now)
+        {
+            long equipId = 0;
+            string oldPerson = null;
+            string oldModel = null;
+            string oldType = null;
+            string oldStatus = null;
+            string oldWarehouse = null;
+
+            var exists = false;
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.Transaction = trans;
+                cmd.CommandText =
+                    "SELECT Id, PersonId, EquipmentType, Model, Status, WarehouseName FROM Equipment WHERE InventoryNumber = @inv";
+                cmd.Parameters.AddWithValue("@inv", unit.InventoryNumber);
+                using (var r = cmd.ExecuteReader())
+                {
+                    if (r.Read())
+                    {
+                        exists = true;
+                        equipId = r.GetInt64(0);
+                        oldPerson = r.IsDBNull(1) ? null : r.GetInt64(1).ToString(CultureInfo.InvariantCulture);
+                        oldType = r.IsDBNull(2) ? null : r.GetString(2);
+                        oldModel = r.IsDBNull(3) ? null : r.GetString(3);
+                        oldStatus = r.IsDBNull(4) ? null : r.GetString(4);
+                        oldWarehouse = r.IsDBNull(5) ? null : r.GetString(5);
                     }
                 }
             }
@@ -383,11 +541,14 @@ namespace ComputerScan.Admin.Services
                     cmd.Parameters.Clear();
                     equipId = (long)cmd.ExecuteScalar();
                 }
-                WriteChangeLog(conn, trans, user, "Import", "Equipment", equipId, "Created", "", unit.InventoryNumber, null);
+                var ownerFio = MovementLogWriter.GetPersonFio(conn, trans, (int)personId);
+                MovementLogWriter.LogCreated(conn, trans, "Import", equipId, unit.EquipmentType, unit.InventoryNumber,
+                    (int)personId, ownerFio);
                 return;
             }
 
             var newPersonStr = personId.ToString(CultureInfo.InvariantCulture);
+            var toFio = MovementLogWriter.GetPersonFio(conn, trans, (int)personId);
             using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = trans;
@@ -403,37 +564,56 @@ namespace ComputerScan.Admin.Services
                 cmd.ExecuteNonQuery();
             }
 
+            int? fromPersonId = null;
+            if (!string.IsNullOrEmpty(oldPerson) && int.TryParse(oldPerson, NumberStyles.Integer, CultureInfo.InvariantCulture, out var opid))
+                fromPersonId = opid;
+
             if (oldPerson != newPersonStr)
-                WriteChangeLog(conn, trans, user, "Import", "Equipment", equipId, "PersonId", oldPerson, newPersonStr, null);
-            if (oldType != (unit.EquipmentType ?? ""))
-                WriteChangeLog(conn, trans, user, "Import", "Equipment", equipId, "EquipmentType", oldType, unit.EquipmentType, null);
-            if (oldModel != (unit.Model ?? ""))
-                WriteChangeLog(conn, trans, user, "Import", "Equipment", equipId, "Model", oldModel, unit.Model, null);
-            if (oldStatus != EquipmentStatuses.OnArm && oldStatus != null)
-                WriteChangeLog(conn, trans, user, "Import", "Equipment", equipId, "Status", oldStatus, EquipmentStatuses.OnArm, null);
+            {
+                var fromText = ResolveImportFromText(conn, trans, oldPerson, oldStatus, oldWarehouse);
+                MovementLogWriter.LogMove(conn, trans, "Import", equipId, unit.EquipmentType, unit.InventoryNumber,
+                    fromText, toFio, fromPersonId, (int)personId, null);
+            }
+            else if (oldStatus == EquipmentStatuses.PendingDisposition)
+            {
+                MovementLogWriter.LogMove(conn, trans, "Import", equipId, unit.EquipmentType, unit.InventoryNumber,
+                    "", toFio, null, (int)personId, "Снова в составе АРМ");
+            }
+            else if (oldStatus == EquipmentStatuses.OnWarehouse)
+            {
+                MovementLogWriter.LogMove(conn, trans, "Import", equipId, unit.EquipmentType, unit.InventoryNumber,
+                    MovementLogWriter.FormatWarehouse(oldWarehouse), toFio, null, (int)personId, null);
+            }
+
+            var charDetails = BuildCharacteristicDetails(oldType, unit.EquipmentType, oldModel, unit.Model);
+            if (!string.IsNullOrEmpty(charDetails))
+            {
+                MovementLogWriter.LogCharacteristic(conn, trans, "Import", equipId, unit.EquipmentType,
+                    unit.InventoryNumber, (int)personId, charDetails);
+            }
         }
 
-        private static void WriteChangeLog(SQLiteConnection conn, SQLiteTransaction trans, string user, string source,
-            string entityType, long entityId, string field, string oldVal, string newVal, string comment)
+        private static string ResolveImportFromText(SQLiteConnection conn, SQLiteTransaction trans,
+            string oldPersonId, string oldStatus, string warehouseName)
         {
-            var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-            using (var cmd = conn.CreateCommand())
-            {
-                cmd.Transaction = trans;
-                cmd.CommandText =
-                    @"INSERT INTO ChangeLog (ChangedAt, ChangedBy, Source, EntityType, EntityId, FieldName, OldValue, NewValue, Comment)
-                      VALUES (@t, @u, @s, @et, @eid, @f, @o, @n, @c)";
-                cmd.Parameters.AddWithValue("@t", now);
-                cmd.Parameters.AddWithValue("@u", user);
-                cmd.Parameters.AddWithValue("@s", source);
-                cmd.Parameters.AddWithValue("@et", entityType);
-                cmd.Parameters.AddWithValue("@eid", entityId);
-                cmd.Parameters.AddWithValue("@f", field);
-                cmd.Parameters.AddWithValue("@o", oldVal ?? "");
-                cmd.Parameters.AddWithValue("@n", newVal ?? "");
-                cmd.Parameters.AddWithValue("@c", comment ?? "");
-                cmd.ExecuteNonQuery();
-            }
+            if (oldStatus == EquipmentStatuses.OnWarehouse && !string.IsNullOrWhiteSpace(warehouseName))
+                return MovementLogWriter.FormatWarehouse(warehouseName);
+            if (!string.IsNullOrEmpty(oldPersonId) &&
+                int.TryParse(oldPersonId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var pid))
+                return MovementLogWriter.GetPersonFio(conn, trans, pid);
+            return "";
+        }
+
+        private static string BuildCharacteristicDetails(string oldType, string newType, string oldModel, string newModel)
+        {
+            var parts = new System.Collections.Generic.List<string>();
+            var nt = newType ?? "";
+            var nm = newModel ?? "";
+            if (oldType != nt)
+                parts.Add("Тип: «" + (oldType ?? "") + "» → «" + nt + "»");
+            if (oldModel != nm)
+                parts.Add("Модель: «" + (oldModel ?? "") + "» → «" + nm + "»");
+            return parts.Count == 0 ? "" : string.Join("; ", parts);
         }
 
         private static void InsertImportedRow(SQLiteConnection conn, SQLiteTransaction trans, string fio, string scanDate)

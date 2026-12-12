@@ -7,49 +7,50 @@ namespace ComputerScan.Admin.Services
 {
     public static class ImportApplyPlanner
     {
-        public static List<InventoryRecord> SelectRecordsToApply(SQLiteConnection conn, IList<InventoryRecord> records)
+        public static List<InventoryRecord> SelectRecordsToApply(SQLiteConnection conn, IList<InventoryRecord> records,
+            ImportRowKind[] rowKinds)
         {
             var list = new List<InventoryRecord>();
             if (records == null) return list;
 
-            foreach (var rec in records)
+            for (var i = 0; i < records.Count; i++)
             {
-                if (string.IsNullOrWhiteSpace(rec.Fio)) continue;
-                if (WasRowImported(conn, rec.Fio, rec.ScanDate)) continue;
-
-                string lastScan = null;
-                if (TryGetPersonLastScan(conn, rec.Fio, out lastScan) &&
-                    !ScanDateHelper.IsNewerThan(rec.ScanDate, lastScan))
-                    continue;
-
-                list.Add(rec);
+                var rec = records[i];
+                var kind = rowKinds != null && i < rowKinds.Length
+                    ? rowKinds[i]
+                    : ImportRowPreparation.Classify(rec);
+                if (ShouldApply(conn, rec, kind))
+                    list.Add(rec);
             }
 
             return list;
         }
 
-        private static bool WasRowImported(SQLiteConnection conn, string fio, string scanDate)
+        public static bool ShouldApply(SQLiteConnection conn, InventoryRecord rec, ImportRowKind kind)
+        {
+            if (rec == null) return false;
+
+            var dedup = ImportRowPreparation.DedupFio(rec, kind);
+            if (WasRowImported(conn, dedup, rec.ScanDate)) return false;
+
+            if (kind == ImportRowKind.DispositionOnly) return true;
+
+            string lastScan = null;
+            if (PersonImportLookup.TryResolveActivePerson(conn, rec, out _, out lastScan) &&
+                !ScanDateHelper.IsNewerThan(rec.ScanDate, lastScan))
+                return false;
+
+            return true;
+        }
+
+        private static bool WasRowImported(SQLiteConnection conn, string dedupFio, string scanDate)
         {
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText = "SELECT COUNT(*) FROM ImportedRow WHERE Fio = @f AND ScanDate = @d";
-                cmd.Parameters.AddWithValue("@f", fio);
+                cmd.Parameters.AddWithValue("@f", dedupFio ?? "");
                 cmd.Parameters.AddWithValue("@d", scanDate ?? "");
                 return (long)cmd.ExecuteScalar() > 0;
-            }
-        }
-
-        private static bool TryGetPersonLastScan(SQLiteConnection conn, string fio, out string lastScan)
-        {
-            lastScan = null;
-            using (var cmd = conn.CreateCommand())
-            {
-                cmd.CommandText = "SELECT LastScanDate FROM Person WHERE Fio = @f LIMIT 1";
-                cmd.Parameters.AddWithValue("@f", fio);
-                var o = cmd.ExecuteScalar();
-                if (o == null || o == DBNull.Value) return false;
-                lastScan = o.ToString();
-                return true;
             }
         }
     }

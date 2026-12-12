@@ -3,7 +3,7 @@
 #   resources — DLL, x86/x64 SQLite и клиентский exe
 #   examples — справочник, образец настроек, .env.example, TestData
 param(
-    [string]$Version = "1.1.0",
+    [string]$Version = "1.3.0",
     [string]$Configuration = "Release"
 )
 

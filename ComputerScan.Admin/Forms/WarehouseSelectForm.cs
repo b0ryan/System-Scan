@@ -62,6 +62,8 @@ namespace ComputerScan.Admin.Forms
             Controls.Add(footer);
             Controls.Add(_cmb);
             Controls.Add(lbl);
+
+            DialogButtons.AttachAutoSizeOnShown(this);
         }
     }
 }

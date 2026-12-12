@@ -52,50 +52,42 @@ namespace ComputerScan.Admin.Forms
             _tabs.TabPages.Add(tabAddr);
 
             var tabWh = new TabPage("Склады");
-            _warehouses = CreateListOnlyTab(tabWh, "Только для админки (в CSV клиента не экспортируется).");
+            _warehouses = CreateListOnlyTab(tabWh,
+                "Только для приложения администратора (в CSV приложения сотрудника не экспортируется).");
             _tabs.TabPages.Add(tabWh);
 
             _tabs.SelectedIndexChanged += (s, e) => UpdateActiveListFromTab();
 
-            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 96, Padding = new Padding(12, 8, 12, 12) };
-
-            var rowEdit = new FlowLayoutPanel
+            var bottom = new FlowLayoutPanel
             {
-                Dock = DockStyle.Top,
-                Height = 36,
+                Dock = DockStyle.Bottom,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false
+                WrapContents = true,
+                Padding = new Padding(12, 10, 12, 12)
             };
-            var btnAdd = new Button { Text = "Добавить…", AutoSize = true, Margin = new Padding(0, 0, 8, 0) };
-            var btnRen = new Button { Text = "Переименовать…", AutoSize = true, Margin = new Padding(0, 0, 8, 0) };
-            var btnDel = new Button { Text = "Удалить", AutoSize = true };
+            var btnAdd = DialogButtons.MakeBarButton("Добавить");
+            var btnRen = DialogButtons.MakeBarButton("Переименовать");
+            var btnDel = DialogButtons.MakeBarButton("Удалить");
+            var btnExport = DialogButtons.MakeBarButton("Сохранить и экспорт");
+            var btnClose = DialogButtons.MakeBarButton("Закрыть");
+            btnClose.DialogResult = DialogResult.Cancel;
             btnAdd.Click += (s, e) => AddItem();
             btnRen.Click += (s, e) => RenameItem();
             btnDel.Click += (s, e) => DeleteItem();
-            rowEdit.Controls.Add(btnAdd);
-            rowEdit.Controls.Add(btnRen);
-            rowEdit.Controls.Add(btnDel);
-
-            var rowMain = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Bottom,
-                Height = 36,
-                FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false
-            };
-            var btnExport = new Button { Text = "Сохранить и экспорт…", AutoSize = true, Margin = new Padding(0, 0, 12, 0) };
-            var btnClose = new Button { Text = "Закрыть", DialogResult = DialogResult.Cancel, AutoSize = true };
             btnExport.Click += OnExport;
-            rowMain.Controls.Add(btnExport);
-            rowMain.Controls.Add(btnClose);
-
-            bottom.Controls.Add(rowMain);
-            bottom.Controls.Add(rowEdit);
+            bottom.Controls.Add(btnAdd);
+            bottom.Controls.Add(btnRen);
+            bottom.Controls.Add(btnDel);
+            bottom.Controls.Add(btnExport);
+            bottom.Controls.Add(btnClose);
 
             Controls.Add(_tabs);
             Controls.Add(bottom);
             CancelButton = btnClose;
 
+            DialogButtons.AttachAutoSizeOnShown(this);
             UpdateActiveListFromTab();
             ReloadAll();
         }

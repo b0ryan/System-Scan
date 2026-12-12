@@ -91,7 +91,7 @@ namespace ComputerScan.Admin.Forms
             Controls.Add(footer);
             Controls.Add(introLabel);
 
-            Shown += (s, e) => DialogButtons.RefreshAutoSizedButtons(this);
+            DialogButtons.AttachAutoSizeOnShown(this);
         }
 
         private static Control BuildConfirmButtonBar(out Button yes, out Button no)

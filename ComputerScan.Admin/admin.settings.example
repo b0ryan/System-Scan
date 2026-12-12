@@ -1,5 +1,5 @@
 # Скопируйте в admin.settings рядом с ComputerScan.Admin.exe
-# Резервные копии БД: подпапка backup рядом с DATABASE_PATH при каждом запуске админки
+# Резервные копии БД: подпапка backup рядом с DATABASE_PATH при каждом запуске приложения администратора
 DATABASE_PATH=
 CLIENT_EXE_PATH=..\ComputerScan.Client\bin\Release\ComputerScan.Client.exe
 REFERENCE_EXPORT_FOLDER=

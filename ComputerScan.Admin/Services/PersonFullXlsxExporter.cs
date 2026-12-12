@@ -155,13 +155,21 @@ namespace ComputerScan.Admin.Services
 
     public static class PersonListQuery
     {
-        public static List<(int Id, string Fio)> ListAll(string databasePath)
+        public static List<(int Id, string Fio)> ListAll(string databasePath) =>
+            ListByArchiveFlag(databasePath, includeArchived: true);
+
+        public static List<(int Id, string Fio)> ListActive(string databasePath) =>
+            ListByArchiveFlag(databasePath, includeArchived: false);
+
+        private static List<(int Id, string Fio)> ListByArchiveFlag(string databasePath, bool includeArchived)
         {
             var list = new List<(int, string)>();
             using (var conn = DatabaseInitializer.Open(databasePath))
             using (var cmd = conn.CreateCommand())
             {
-                cmd.CommandText = "SELECT Id, Fio FROM Person ORDER BY Fio COLLATE NOCASE";
+                cmd.CommandText = includeArchived
+                    ? "SELECT Id, Fio FROM Person ORDER BY Fio COLLATE NOCASE"
+                    : "SELECT Id, Fio FROM Person WHERE COALESCE(IsArchived, 0) = 0 ORDER BY Fio COLLATE NOCASE";
                 using (var r = cmd.ExecuteReader())
                     while (r.Read())
                         list.Add((r.GetInt32(0), r.GetString(1)));

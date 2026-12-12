@@ -43,7 +43,7 @@ namespace ComputerScan.Admin.Services
             var kitFolderName = "ComputerScan_" + DateTime.Now.ToString("dd_MM_yyyy_HH_mm");
             var kitDir = Path.Combine(destinationFolder, kitFolderName);
             if (Directory.Exists(kitDir))
-                throw new IOException("Папка комплекта уже существует: " + kitDir);
+                throw new IOException("Папка приложения сотрудника уже существует: " + kitDir);
             Directory.CreateDirectory(kitDir);
 
             var result = new ClientKitResult { DestinationFolder = kitDir };

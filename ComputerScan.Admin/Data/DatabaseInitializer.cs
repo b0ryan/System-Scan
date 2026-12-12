@@ -64,12 +64,14 @@ namespace ComputerScan.Admin.Data
         private const string SchemaScript = @"
 CREATE TABLE IF NOT EXISTS Person (
     Id INTEGER PRIMARY KEY AUTOINCREMENT,
-    Fio TEXT NOT NULL UNIQUE,
-    Kabinet TEXT,
-    Address TEXT,
+    Fio TEXT NOT NULL,
+    Kabinet TEXT NOT NULL DEFAULT '',
+    Address TEXT NOT NULL DEFAULT '',
     VipNetPurpose TEXT,
     LastScanDate TEXT,
-    UpdatedAt TEXT
+    UpdatedAt TEXT,
+    IsArchived INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (Fio, Kabinet, Address)
 );
 
 CREATE TABLE IF NOT EXISTS ScanSnapshot (
@@ -98,6 +100,8 @@ CREATE TABLE IF NOT EXISTS Equipment (
     WarehouseName TEXT,
     LastSeenScanDate TEXT,
     SnapshotDetail TEXT,
+    LastArmKabinet TEXT,
+    LastArmAddress TEXT,
     FOREIGN KEY (PersonId) REFERENCES Person(Id)
 );
 
@@ -140,9 +144,43 @@ CREATE TABLE IF NOT EXISTS ImportedRow (
     UNIQUE(Fio, ScanDate)
 );
 
+CREATE TABLE IF NOT EXISTS EquipmentMovementLog (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ChangedAt TEXT NOT NULL,
+    ChangedBy TEXT,
+    Source TEXT NOT NULL,
+    EventKind TEXT NOT NULL,
+    EquipmentId INTEGER,
+    EquipmentTypeLabel TEXT,
+    InventoryNumber TEXT,
+    FromText TEXT,
+    ToText TEXT,
+    Details TEXT,
+    FromPersonId INTEGER,
+    ToPersonId INTEGER
+);
+
 CREATE INDEX IF NOT EXISTS idx_equipment_person ON Equipment(PersonId);
 CREATE INDEX IF NOT EXISTS idx_equipment_status ON Equipment(Status);
 CREATE INDEX IF NOT EXISTS idx_equipment_inv ON Equipment(InventoryNumber);
+CREATE INDEX IF NOT EXISTS idx_movement_from_person ON EquipmentMovementLog(FromPersonId);
+CREATE INDEX IF NOT EXISTS idx_movement_to_person ON EquipmentMovementLog(ToPersonId);
+CREATE INDEX IF NOT EXISTS idx_movement_equipment ON EquipmentMovementLog(EquipmentId);
+
+CREATE TABLE IF NOT EXISTS EquipmentInventoryHistory (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    EquipmentId INTEGER NOT NULL,
+    OldInventoryNumber TEXT NOT NULL,
+    NewInventoryNumber TEXT NOT NULL,
+    ChangedAt TEXT NOT NULL,
+    ChangedBy TEXT,
+    Source TEXT NOT NULL,
+    FOREIGN KEY (EquipmentId) REFERENCES Equipment(Id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_invhist_equip ON EquipmentInventoryHistory(EquipmentId);
+CREATE INDEX IF NOT EXISTS idx_invhist_old ON EquipmentInventoryHistory(OldInventoryNumber);
+CREATE INDEX IF NOT EXISTS idx_invhist_new ON EquipmentInventoryHistory(NewInventoryNumber);
 ";
     }
 }

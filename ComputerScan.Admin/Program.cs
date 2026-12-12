@@ -33,7 +33,7 @@ namespace ComputerScan.Admin
             {
                 MessageBox.Show(
                     dbBusy ?? "Не удалось открыть базу данных.",
-                    "ComputerScan — администрирование",
+                    "ComputerScan — приложение администратора",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
                 return;
@@ -49,7 +49,7 @@ namespace ComputerScan.Admin
             {
                 MessageBox.Show(
                     "Не удалось открыть базу данных:\n" + ex.Message,
-                    "ComputerScan — администрирование",
+                    "ComputerScan — приложение администратора",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
                 return;
@@ -59,7 +59,7 @@ namespace ComputerScan.Admin
             {
                 MessageBox.Show(
                     "Не удалось создать резервную копию базы при запуске:\n" + backupError,
-                    "ComputerScan — администрирование",
+                    "ComputerScan — приложение администратора",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
             }

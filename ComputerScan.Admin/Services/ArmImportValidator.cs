@@ -10,32 +10,38 @@ namespace ComputerScan.Admin.Services
     {
         /// <summary>Проверка одной строки CSV (с учётом других строк того же файла, которые будут применены).</summary>
         public static List<string> ValidateRecord(SQLiteConnection conn, InventoryRecord rec,
-            IReadOnlyDictionary<string, InventoryRecord> byFio)
+            IReadOnlyDictionary<string, InventoryRecord> applyByArmKey)
         {
             var errors = new List<string>();
             if (rec == null || string.IsNullOrWhiteSpace(rec.Fio)) return errors;
 
             var line = DescribeRow(rec);
+            var lineKey = PersonArmIdentity.MakeKeyFromRecord(rec);
             var units = ArmCompositionParser.Parse(rec.ArmComposition);
             if (!HasComputer(units))
                 errors.Add(line + " — неполный АРМ: в «Состав АРМ» нет компьютера.");
             if (!HasMonitor(units))
                 errors.Add(line + " — неполный АРМ: в «Состав АРМ» нет монитора.");
 
-            var fio = rec.Fio.Trim();
             foreach (var monInv in GetMonitorInventoryNumbers(units))
             {
-                foreach (var other in byFio)
+                foreach (var other in applyByArmKey)
                 {
-                    if (string.Equals(other.Key, fio, StringComparison.CurrentCultureIgnoreCase)) continue;
+                    if (string.Equals(other.Key, lineKey, StringComparison.Ordinal)) continue;
                     var otherMons = GetMonitorInventoryNumbers(ArmCompositionParser.Parse(other.Value.ArmComposition));
                     if (otherMons.Contains(monInv, StringComparer.OrdinalIgnoreCase))
-                        errors.Add(line + " — монитор " + monInv + " также указан у «" + other.Key + "» в этом файле.");
+                    {
+                        errors.Add(line + " — монитор " + monInv + " также указан у «" + other.Value.Fio +
+                                   "» в этом файле.");
+                    }
                 }
             }
 
             var newMonitors = GetMonitorInventoryNumbers(units);
-            var dbMonitors = OnArmCompositionHelper.GetOnArmMonitorInventoryNumbers(conn, fio);
+            int? personId = TryFindActivePersonId(conn, rec);
+            var dbMonitors = personId.HasValue
+                ? OnArmCompositionHelper.GetOnArmMonitorInventoryNumbers(conn, personId.Value)
+                : new List<string>();
 
             foreach (var removed in dbMonitors.Where(m => !newMonitors.Contains(m, StringComparer.OrdinalIgnoreCase)))
             {
@@ -46,15 +52,16 @@ namespace ComputerScan.Admin.Services
 
             foreach (var monInv in newMonitors)
             {
-                var currentFio = OnArmCompositionHelper.GetOnArmMonitorOwnerFio(conn, monInv);
-                if (string.IsNullOrEmpty(currentFio) ||
-                    string.Equals(currentFio, fio, StringComparison.CurrentCultureIgnoreCase))
+                var ownerPersonId = OnArmCompositionHelper.GetOnArmMonitorOwnerPersonId(conn, monInv);
+                if (!ownerPersonId.HasValue || ownerPersonId.Value == personId)
                     continue;
 
-                if (!byFio.TryGetValue(currentFio, out var donorRec))
+                var ownerKey = PersonArmIdentity.MakeKeyForPerson(conn, ownerPersonId.Value);
+                if (!applyByArmKey.TryGetValue(ownerKey, out var donorRec))
                 {
-                    errors.Add(line + " — нельзя передать монитор " + monInv + " сотруднику " + fio +
-                               ": у «" + currentFio + "» в файле нет строки с обновлённым составом АРМ " +
+                    var ownerFio = GetPersonFio(conn, ownerPersonId.Value);
+                    errors.Add(line + " — нельзя передать монитор " + monInv + " сотруднику " + rec.Fio.Trim() +
+                               ": у «" + ownerFio + "» в файле нет строки с обновлённым составом АРМ " +
                                "(нужен замещающий монитор у прежнего владельца).");
                     continue;
                 }
@@ -62,10 +69,30 @@ namespace ComputerScan.Admin.Services
                 var donorMonitors = GetMonitorInventoryNumbers(ArmCompositionParser.Parse(donorRec.ArmComposition));
                 if (donorMonitors.Count == 0)
                     errors.Add(DescribeRow(donorRec) + " — неполный АРМ: при передаче монитора " + monInv +
-                               " сотруднику " + fio + " у «" + currentFio + "» в составе не остаётся монитора.");
+                               " сотруднику " + rec.Fio.Trim() + " у «" + donorRec.Fio + "» в составе не остаётся монитора.");
             }
 
             return errors;
+        }
+
+        private static int? TryFindActivePersonId(SQLiteConnection conn, InventoryRecord rec)
+        {
+            long personId;
+            string lastScan;
+            if (PersonImportLookup.TryResolveActivePerson(conn, rec, out personId, out lastScan))
+                return (int)personId;
+            return null;
+        }
+
+        private static string GetPersonFio(SQLiteConnection conn, int personId)
+        {
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT Fio FROM Person WHERE Id = @id";
+                cmd.Parameters.AddWithValue("@id", personId);
+                var o = cmd.ExecuteScalar();
+                return o == null || o == DBNull.Value ? "" : o.ToString();
+            }
         }
 
         private static string DescribeRow(InventoryRecord rec) =>
@@ -86,6 +113,5 @@ namespace ComputerScan.Admin.Services
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
-
     }
 }

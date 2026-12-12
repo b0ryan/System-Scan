@@ -64,6 +64,7 @@ namespace ComputerScan.Admin.Forms
             Controls.Add(_grid);
             Controls.Add(bottom);
             Controls.Add(lbl);
+            DialogButtons.AttachAutoSizeOnShown(this);
             Reload();
         }
 

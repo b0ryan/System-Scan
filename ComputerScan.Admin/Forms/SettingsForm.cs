@@ -17,12 +17,13 @@ namespace ComputerScan.Admin.Forms
         public SettingsForm(AdminConfig config, string appDir, bool firstRun)
         {
             _appDir = appDir;
-            Text = "Настройки админки";
+            Text = "Настройки приложения администратора";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(540, firstRun ? 360 : 330);
+            MinimumSize = new Size(540, 0);
+            ClientSize = new Size(540, firstRun ? 440 : 400);
             Font = new Font("Segoe UI", 9f);
             AutoScaleMode = AutoScaleMode.Font;
             AutoScaleDimensions = new SizeF(96F, 96F);
@@ -31,13 +32,12 @@ namespace ComputerScan.Admin.Forms
             var layout = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
-                ColumnCount = 2,
+                ColumnCount = 1,
                 RowCount = firstRun ? 5 : 4,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink
             };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 40f));
 
             var row = 0;
             if (firstRun)
@@ -50,34 +50,33 @@ namespace ComputerScan.Admin.Forms
                     MaximumSize = new Size(500, 0),
                     Margin = new Padding(0, 0, 0, 8)
                 };
-                layout.SetColumnSpan(hint, 2);
                 layout.Controls.Add(hint, 0, row++);
             }
 
-            _txtDb = AddFieldRow(layout, row++, "База SQLite:",
+            _txtDb = AddFieldRow(this, layout, row++, "База SQLite:",
                 DatabaseExclusiveSession.PathForSettings(config.DatabasePath), out var btnDb);
             btnDb.Click += (s, e) => BrowseFile(_txtDb, "SQLite|*.db|Все|*.*", save: true);
 
-            _txtClientExe = AddFieldRow(layout, row++, "Клиент (.exe):", config.ClientExePath, out var btnExe);
+            _txtClientExe = AddFieldRow(this, layout, row++, "Клиент (.exe):", config.ClientExePath, out var btnExe);
             btnExe.Click += (s, e) => BrowseFile(_txtClientExe, "Exe|*.exe", save: false);
 
-            _txtRefExport = AddFieldRow(layout, row++, "Папка справочника:", config.ReferenceExportFolder, out var btnRef);
+            _txtRefExport = AddFieldRow(this, layout, row++, "Папка справочника:", config.ReferenceExportFolder, out var btnRef);
             btnRef.Click += (s, e) => BrowseFolder(_txtRefExport);
 
-            _txtSmb = AddFieldRow(layout, row, "SMB по умолчанию:", config.DefaultSmbPath, out var btnSmb);
+            _txtSmb = AddFieldRow(this, layout, row, "SMB по умолчанию:", config.DefaultSmbPath, out var btnSmb);
             btnSmb.Click += (s, e) => BrowseSmbFolder();
 
             Controls.Add(layout);
 
-            var buttons = new FlowLayoutPanel
+            var buttons = new Panel
             {
                 Dock = DockStyle.Bottom,
-                FlowDirection = FlowDirection.RightToLeft,
-                Height = 44,
-                Padding = new Padding(0, 8, 0, 0)
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(0, 10, 0, 4)
             };
-            var cancel = new Button { Text = "Отмена", DialogResult = DialogResult.Cancel, Size = new Size(85, 28) };
-            var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Size = new Size(85, 28) };
+            var cancel = DialogButtons.MakeDialogButton("Отмена", DialogResult.Cancel);
+            var ok = DialogButtons.MakeDialogButton("OK", DialogResult.OK);
             ok.Click += (s, e) =>
             {
                 if (string.IsNullOrWhiteSpace(_txtDb.Text))
@@ -88,9 +87,19 @@ namespace ComputerScan.Admin.Forms
             };
             AcceptButton = ok;
             CancelButton = cancel;
-            buttons.Controls.Add(cancel);
-            buttons.Controls.Add(ok);
+            buttons.Controls.Add(DialogButtons.MakeDialogButtonBar(cancel, ok));
             Controls.Add(buttons);
+            DialogButtons.AttachAutoSizeOnShown(this);
+            Shown += (_, __) => FitHeightToContent(layout, buttons);
+        }
+
+        private void FitHeightToContent(Control content, Control footer)
+        {
+            content.PerformLayout();
+            footer.PerformLayout();
+            var need = content.PreferredSize.Height + footer.Height + footer.Margin.Vertical + Padding.Vertical + 8;
+            if (ClientSize.Height < need)
+                ClientSize = new Size(ClientSize.Width, need);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -109,32 +118,47 @@ namespace ComputerScan.Admin.Forms
             base.OnFormClosing(e);
         }
 
-        private static TextBox AddFieldRow(TableLayoutPanel layout, int row, string caption, string value,
+        private static TextBox AddFieldRow(Form owner, TableLayoutPanel layout, int row, string caption, string value,
             out Button browse)
         {
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 58f));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            var field = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 4, 6) };
+            var block = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                Margin = new Padding(0, 0, 0, 8)
+            };
+            block.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            block.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            block.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            block.RowStyles.Add(new RowStyle(SizeType.Absolute, 32f));
+
             var lbl = new Label
             {
                 Text = caption,
-                Dock = DockStyle.Top,
-                Height = 20,
-                TextAlign = ContentAlignment.BottomLeft
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 4)
             };
-            var box = new TextBox { Dock = DockStyle.Top, Text = value ?? "" };
-            field.Controls.Add(box);
-            field.Controls.Add(lbl);
+            block.SetColumnSpan(lbl, 2);
+            block.Controls.Add(lbl, 0, 0);
 
-            browse = new Button
+            var box = new TextBox
             {
-                Text = "…",
-                Dock = DockStyle.Fill,
-                Margin = new Padding(0, 22, 0, 6)
+                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
+                Text = value ?? "",
+                Margin = new Padding(0, 0, 6, 0)
             };
+            browse = DialogButtons.MakeBarButton("Обзор");
+            browse.Margin = new Padding(0, 0, 0, 0);
+            browse.Anchor = AnchorStyles.Left | AnchorStyles.Top;
 
-            layout.Controls.Add(field, 0, row);
-            layout.Controls.Add(browse, 1, row);
+            block.Controls.Add(box, 0, 1);
+            block.Controls.Add(browse, 1, 1);
+            DialogButtons.RegisterBrowseRow(owner, block, 1, box, browse);
+            layout.Controls.Add(block, 0, row);
             return box;
         }
 

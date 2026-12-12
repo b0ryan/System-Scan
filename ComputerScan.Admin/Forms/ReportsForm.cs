@@ -24,8 +24,8 @@ namespace ComputerScan.Admin.Forms
             _appDir = appDir;
 
             Text = "Отчёты";
-            MinimumSize = new Size(560, 460);
-            ClientSize = new Size(620, 500);
+            MinimumSize = new Size(560, 480);
+            ClientSize = new Size(620, 520);
             StartPosition = FormStartPosition.CenterParent;
             Font = new Font("Segoe UI", 9f);
             AutoScaleMode = AutoScaleMode.Font;
@@ -42,17 +42,33 @@ namespace ComputerScan.Admin.Forms
                 _templates = new ReportTemplate[0];
             }
 
+            var root = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 7,
+                Padding = new Padding(12)
+            };
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
             var lblTpl = new Label
             {
                 Text = "Шаблон отчёта:",
-                Location = new Point(12, 14),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 4)
             };
             _cmbTemplates = new ComboBox
             {
-                Location = new Point(12, 34),
-                Width = 580,
-                DropDownStyle = ComboBoxStyle.DropDownList
+                Dock = DockStyle.Top,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Margin = new Padding(0, 0, 0, 8)
             };
             foreach (var t in _templates)
                 _cmbTemplates.Items.Add(t);
@@ -62,43 +78,47 @@ namespace ComputerScan.Admin.Forms
 
             _pnlPerson = new Panel
             {
-                Location = new Point(12, 66),
-                Size = new Size(580, 56),
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Top,
+                Margin = new Padding(0, 0, 0, 4),
                 Visible = false
             };
-            var lblPerson = new Label { Text = "Сотрудник:", Location = new Point(0, 4), AutoSize = true };
+            var lblPerson = new Label { Text = "Сотрудник:", AutoSize = true, Dock = DockStyle.Top, Margin = new Padding(0, 0, 0, 4) };
             _cmbPerson = new ComboBox
             {
-                Location = new Point(0, 24),
-                Width = 580,
-                DropDownStyle = ComboBoxStyle.DropDownList
+                Dock = DockStyle.Top,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Margin = new Padding(0, 0, 0, 0)
             };
+            _pnlPerson.Controls.Add(_cmbPerson);
+            _pnlPerson.Controls.Add(lblPerson);
+            LoadPersonCombo();
+
             _lblPersonHint = new Label
             {
                 Text = "Сверху — только данные сотрудника; ПК и монитор — в строках техники (S/N, модель, разрешение).",
-                Location = new Point(12, 124),
-                Size = new Size(580, 32),
+                AutoSize = true,
+                Dock = DockStyle.Top,
                 Visible = false,
-                ForeColor = SystemColors.GrayText
+                ForeColor = SystemColors.GrayText,
+                Margin = new Padding(0, 0, 0, 8)
             };
-            _pnlPerson.Controls.Add(lblPerson);
-            _pnlPerson.Controls.Add(_cmbPerson);
-            LoadPersonCombo();
+            root.Controls.Add(lblTpl, 0, 0);
+            root.Controls.Add(_cmbTemplates, 0, 1);
+            root.Controls.Add(_pnlPerson, 0, 2);
+            root.Controls.Add(_lblPersonHint, 0, 3);
 
-            var btnTemplate = new Button
-            {
-                Text = "Выгрузить шаблон в Excel…",
-                Location = new Point(12, 158),
-                AutoSize = true
-            };
+            var btnTemplate = DialogButtons.MakeBarButton("Выгрузить шаблон в Excel");
+            btnTemplate.Margin = new Padding(0, 0, 0, 10);
             btnTemplate.Click += OnExportTemplate;
+            root.Controls.Add(btnTemplate, 0, 4);
 
             var grp = new GroupBox
             {
                 Text = "Свой запрос (только SELECT)",
-                Location = new Point(12, 192),
-                Size = new Size(580, 260),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 0, 0, 8)
             };
             _txtCustomSql = new TextBox
             {
@@ -110,31 +130,41 @@ namespace ComputerScan.Admin.Forms
                 Text =
                     "SELECT p.Fio AS \"ФИО\", p.Kabinet AS \"Кабинет\"\r\nFROM Person p\r\nORDER BY p.Fio\r\nLIMIT 100"
             };
-            var pnlCustomBtn = new Panel { Dock = DockStyle.Bottom, Height = 40, Padding = new Padding(0, 8, 0, 0) };
-            var btnCustom = new Button { Text = "Выгрузить свой SELECT в Excel…", AutoSize = true, Location = new Point(0, 6) };
+            var pnlCustomBtn = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Bottom,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(0, 8, 0, 0)
+            };
+            var btnCustom = DialogButtons.MakeBarButton("Выгрузить свой SELECT в Excel");
             btnCustom.Click += OnExportCustom;
             pnlCustomBtn.Controls.Add(btnCustom);
             grp.Controls.Add(_txtCustomSql);
             grp.Controls.Add(pnlCustomBtn);
+            root.Controls.Add(grp, 0, 5);
 
-            var btnClose = new Button
+            var footer = new FlowLayoutPanel
             {
-                Text = "Закрыть",
-                DialogResult = DialogResult.Cancel,
-                Anchor = AnchorStyles.Bottom | AnchorStyles.Right,
-                Location = new Point(512, 462),
-                Size = new Size(80, 28)
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.RightToLeft,
+                WrapContents = false,
+                Margin = new Padding(0, 4, 0, 0)
             };
+            var btnClose = DialogButtons.MakeBarButton("Закрыть");
+            btnClose.DialogResult = DialogResult.Cancel;
+            btnClose.Margin = new Padding(0);
+            footer.Controls.Add(btnClose);
+            root.Controls.Add(footer, 0, 6);
 
-            Controls.Add(lblTpl);
-            Controls.Add(_cmbTemplates);
-            Controls.Add(_pnlPerson);
-            Controls.Add(_lblPersonHint);
-            Controls.Add(btnTemplate);
-            Controls.Add(grp);
-            Controls.Add(btnClose);
+            Controls.Add(root);
             CancelButton = btnClose;
 
+            DialogButtons.AttachAutoSizeOnShown(this);
             UpdatePersonPanelVisibility();
         }
 

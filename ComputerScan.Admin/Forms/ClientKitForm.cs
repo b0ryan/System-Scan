@@ -22,7 +22,7 @@ namespace ComputerScan.Admin.Forms
         {
             _config = config;
             _appDir = appDir;
-            Text = "Собрать комплект сотрудника";
+            Text = "Собрать приложение сотрудника";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -33,18 +33,17 @@ namespace ComputerScan.Admin.Forms
             AutoScaleMode = AutoScaleMode.Font;
             AutoScaleDimensions = new SizeF(96F, 96F);
 
-            var buttons = new FlowLayoutPanel
+            var buttons = new Panel
             {
                 Dock = DockStyle.Bottom,
-                FlowDirection = FlowDirection.RightToLeft,
-                Height = 52,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 Padding = new Padding(12, 10, 12, 12)
             };
-            var cancel = new Button { Text = "Отмена", DialogResult = DialogResult.Cancel, Size = new Size(90, 28) };
-            var ok = new Button { Text = "Собрать", Size = new Size(90, 28) };
+            var cancel = DialogButtons.MakeDialogButton("Отмена", DialogResult.Cancel);
+            var ok = DialogButtons.MakeDialogButton("Собрать");
             ok.Click += OnAssemble;
-            buttons.Controls.Add(cancel);
-            buttons.Controls.Add(ok);
+            buttons.Controls.Add(DialogButtons.MakeDialogButtonBar(cancel, ok));
 
             var scroll = new Panel
             {
@@ -95,6 +94,7 @@ namespace ComputerScan.Admin.Forms
 
             Controls.Add(scroll);
             Controls.Add(buttons);
+            DialogButtons.AttachAutoSizeOnShown(this);
             CancelButton = cancel;
         }
 
@@ -102,7 +102,8 @@ namespace ComputerScan.Admin.Forms
         {
             if (string.IsNullOrWhiteSpace(_txtFolder.Text))
             {
-                MessageBox.Show("Укажите папку комплекта (введите путь или «Обзор…»).", Text, MessageBoxButtons.OK,
+                MessageBox.Show("Укажите папку для приложения сотрудника (введите путь или «Обзор…»).", Text,
+                    MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
                 return;
             }
@@ -134,7 +135,7 @@ namespace ComputerScan.Admin.Forms
                 };
                 var kit = ClientKitService.Assemble(_config.ClientExePath, refFile, _txtFolder.Text.Trim(), env);
                 MessageBox.Show(
-                    "Комплект собран:\n" + kit.DestinationFolder + "\n\n" +
+                    "Приложение сотрудника собрано:\n" + kit.DestinationFolder + "\n\n" +
                     string.Join("\n", kit.CopiedFiles.Select(Path.GetFileName)),
                     Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 DialogResult = DialogResult.OK;
@@ -150,7 +151,13 @@ namespace ComputerScan.Admin.Forms
             bool allowNewFolder)
         {
             stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var block = new Panel { Dock = DockStyle.Top, Height = 58, Margin = new Padding(0, 0, 0, 6) };
+            var block = new Panel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Margin = new Padding(0, 0, 0, 6)
+            };
 
             var lbl = new Label
             {
@@ -163,25 +170,24 @@ namespace ComputerScan.Admin.Forms
             var line = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 28,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 ColumnCount = 2
             };
             line.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-            line.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88f));
+            line.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            line.RowStyles.Add(new RowStyle(SizeType.Absolute, 32f));
 
             var box = new TextBox
             {
-                Dock = DockStyle.Fill,
+                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
                 Text = value ?? "",
                 Margin = new Padding(0, 0, 6, 0)
             };
 
-            var btn = new Button
-            {
-                Text = "Обзор…",
-                Dock = DockStyle.Fill,
-                Margin = new Padding(0)
-            };
+            var btn = DialogButtons.MakeBarButton("Обзор");
+            btn.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+            btn.Margin = new Padding(0, 0, 0, 0);
 
             void Pick()
             {
@@ -193,6 +199,7 @@ namespace ComputerScan.Admin.Forms
 
             line.Controls.Add(box, 0, 0);
             line.Controls.Add(btn, 1, 0);
+            DialogButtons.RegisterBrowseRow(this, line, 0, box, btn);
 
             block.Controls.Add(line);
             block.Controls.Add(lbl);
