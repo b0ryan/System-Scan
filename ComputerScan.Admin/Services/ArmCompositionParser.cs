@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using ComputerScan.Client.Models;
 
 namespace ComputerScan.Admin.Services
@@ -21,11 +22,13 @@ namespace ComputerScan.Admin.Services
                 var inv = parts[1].Trim();
                 if (type.Length == 0 || inv.Length == 0) continue;
                 var model = parts.Length >= 3 ? parts[2].Trim() : "";
+                var comment = parts.Length >= 4 ? string.Join("|", parts.Skip(3)).Trim() : "";
                 list.Add(new ArmUnit
                 {
                     EquipmentType = type,
                     InventoryNumber = inv,
-                    Model = model
+                    Model = model,
+                    Comment = comment
                 });
             }
             return list;

@@ -6,6 +6,9 @@ namespace ComputerScan.Admin.Data
 {
     public static class DatabaseInitializer
     {
+        /// <summary>Временная копия БД (второй сеанс): подключения только для чтения.</summary>
+        public static bool ForceReadOnlyConnections { get; set; }
+
         public static void EnsureCreated(string databasePath)
         {
             if (string.IsNullOrWhiteSpace(databasePath))
@@ -55,7 +58,8 @@ namespace ComputerScan.Admin.Data
 
         public static SQLiteConnection Open(string databasePath)
         {
-            var cs = "Data Source=" + databasePath + ";Version=3;";
+            var mode = ForceReadOnlyConnections ? ";Mode=ReadOnly" : "";
+            var cs = "Data Source=" + databasePath + ";Version=3;" + mode;
             var conn = new SQLiteConnection(cs);
             conn.Open();
             return conn;

@@ -18,5 +18,9 @@ namespace ComputerScan.Admin.Models
         public bool IsEquipmentFullHandler =>
             string.Equals(Handler, "equipment_full", StringComparison.OrdinalIgnoreCase)
             || string.Equals(Id, "equipment_full_export", StringComparison.OrdinalIgnoreCase);
+
+        public bool IsOutOfArmImportTemplateHandler =>
+            string.Equals(Handler, "out_of_arm_import_template", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Id, "out_of_arm_import_template", StringComparison.OrdinalIgnoreCase);
     }
 }

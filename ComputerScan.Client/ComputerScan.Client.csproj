@@ -53,6 +53,13 @@
     <Compile Include="Forms\MainForm.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Forms\ClientHelpForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\HelpFormView.cs" />
+    <Compile Include="Services\ClientHelpInstruction.cs" />
+    <Compile Include="Services\ClientHelpPaths.cs" />
+    <Compile Include="Services\HelpFormSearch.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
@@ -60,8 +67,44 @@
     <None Include=".env.example">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <None Include="..\справочник.example.csv">
+    <None Include="..\example\справочник.example.csv">
       <Link>справочник.example.csv</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\docs\Инструкция-приложение-сотрудника.txt">
+      <Link>docs\Инструкция-приложение-сотрудника.txt</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\docs\Инструкция-приложение-сотрудника.pdf">
+      <Link>docs\Инструкция-приложение-сотрудника.pdf</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\docs\Инструкция-приложение-сотрудника.docx">
+      <Link>docs\Инструкция-приложение-сотрудника.docx</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\docs\client-help\images\01.png">
+      <Link>docs\client-help\images\01.png</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\docs\client-help\images\02.png">
+      <Link>docs\client-help\images\02.png</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\docs\client-help\images\03.png">
+      <Link>docs\client-help\images\03.png</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\docs\client-help\images\04.png">
+      <Link>docs\client-help\images\04.png</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\docs\client-help\images\05.png">
+      <Link>docs\client-help\images\05.png</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\docs\client-help\images\06.png">
+      <Link>docs\client-help\images\06.png</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>

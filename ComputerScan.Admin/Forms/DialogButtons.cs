@@ -9,7 +9,7 @@ namespace ComputerScan.Admin.Forms
     {
         private static readonly Dictionary<Form, List<Action>> BrowseRowSyncs = new Dictionary<Form, List<Action>>();
         private const int BorderChromeWidth = 14;
-        private const int BorderChromeHeight = 10;
+        private const int BorderChromeHeight = 18;
 
         public static Button MakeBarButton(string text)
         {
@@ -30,7 +30,7 @@ namespace ComputerScan.Admin.Forms
         private static Button CreateSizedButton(string text, bool bar)
         {
             var padH = bar ? 12 : 14;
-            var padV = bar ? 8 : 8;
+            var padV = bar ? 8 : 9;
             return new Button
             {
                 Text = NormalizeButtonCaption(text),
@@ -136,7 +136,7 @@ namespace ComputerScan.Admin.Forms
             container.PerformLayout();
         }
 
-        private static void ApplyPreferredButtonSize(Button b)
+        internal static void ApplyPreferredButtonSize(Button b)
         {
             if (b == null) return;
             b.AutoEllipsis = false;

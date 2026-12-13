@@ -528,13 +528,14 @@ namespace ComputerScan.Admin.Services
                 {
                     cmd.Transaction = trans;
                     cmd.CommandText =
-                        @"INSERT INTO Equipment (InventoryNumber, PersonId, EquipmentType, Model, Status, LastSeenScanDate)
-                          VALUES (@inv, @pid, @tp, @md, @st, @scan)";
+                        @"INSERT INTO Equipment (InventoryNumber, PersonId, EquipmentType, Model, Status, DispositionNote, LastSeenScanDate)
+                          VALUES (@inv, @pid, @tp, @md, @st, @note, @scan)";
                     cmd.Parameters.AddWithValue("@inv", unit.InventoryNumber);
                     cmd.Parameters.AddWithValue("@pid", personId);
                     cmd.Parameters.AddWithValue("@tp", unit.EquipmentType ?? "");
                     cmd.Parameters.AddWithValue("@md", unit.Model ?? "");
                     cmd.Parameters.AddWithValue("@st", EquipmentStatuses.OnArm);
+                    cmd.Parameters.AddWithValue("@note", NoteParam(unit.Comment));
                     cmd.Parameters.AddWithValue("@scan", scanDate ?? "");
                     cmd.ExecuteNonQuery();
                     cmd.CommandText = "SELECT last_insert_rowid()";
@@ -554,12 +555,13 @@ namespace ComputerScan.Admin.Services
                 cmd.Transaction = trans;
                 cmd.CommandText =
                     @"UPDATE Equipment SET PersonId=@pid, EquipmentType=@tp, Model=@md, Status=@st,
-                      LastSeenScanDate=@scan, WarehouseName=NULL, DispositionNote=NULL WHERE Id=@id";
+                      LastSeenScanDate=@scan, WarehouseName=NULL, DispositionNote=@note WHERE Id=@id";
                 cmd.Parameters.AddWithValue("@pid", personId);
                 cmd.Parameters.AddWithValue("@tp", unit.EquipmentType ?? "");
                 cmd.Parameters.AddWithValue("@md", unit.Model ?? "");
                 cmd.Parameters.AddWithValue("@st", EquipmentStatuses.OnArm);
                 cmd.Parameters.AddWithValue("@scan", scanDate ?? "");
+                cmd.Parameters.AddWithValue("@note", NoteParam(unit.Comment));
                 cmd.Parameters.AddWithValue("@id", equipId);
                 cmd.ExecuteNonQuery();
             }
@@ -646,6 +648,12 @@ namespace ComputerScan.Admin.Services
                 cmd.Parameters.AddWithValue("@ren", renameSucceeded);
                 cmd.ExecuteNonQuery();
             }
+        }
+
+        private static object NoteParam(string comment)
+        {
+            var t = (comment ?? "").Trim();
+            return t.Length > 0 ? (object)t : DBNull.Value;
         }
 
         private static void UpdateImportLogRename(SQLiteConnection conn, string path, string hash, int renameSucceeded)

@@ -8,15 +8,17 @@ namespace ComputerScan.Admin.Forms
     public sealed class DispositionForm : Form
     {
         private readonly string _databasePath;
+        private readonly bool _readOnlyDb;
         private readonly DataGridView _grid;
         private readonly Label _lblCount;
         private readonly Button _btnAssign;
         private readonly Button _btnWarehouse;
         private readonly Button _btnWriteOff;
 
-        public DispositionForm(string databasePath)
+        public DispositionForm(string databasePath, bool readOnlyDatabase = false)
         {
             _databasePath = databasePath;
+            _readOnlyDb = readOnlyDatabase;
 
             Text = "Техника вне состава";
             MinimumSize = new Size(1040, 420);
@@ -154,8 +156,12 @@ namespace ComputerScan.Admin.Forms
             return _grid.CurrentRow.Cells["Инв. №"].Value as string ?? "";
         }
 
+        private bool BlockWrite() =>
+            ReadOnlyDatabaseGuard.BlockIfReadOnly(this, new AdminConfig { ReadOnlyDatabaseSnapshot = _readOnlyDb });
+
         private void OnAddEquipment(object sender, EventArgs e)
         {
+            if (BlockWrite()) return;
             using (var dlg = new AddOutOfArmEquipmentForm(_databasePath))
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
@@ -174,6 +180,7 @@ namespace ComputerScan.Admin.Forms
 
         private void OnAssign(object sender, EventArgs e)
         {
+            if (BlockWrite()) return;
             if (!TryGetSelectedEquipmentId(out var id)) return;
             using (var pick = new PersonSelectForm(_databasePath, "Перестановка",
                        "Новый сотрудник (техника станет «На АРМ»):"))
@@ -198,6 +205,7 @@ namespace ComputerScan.Admin.Forms
 
         private void OnWarehouse(object sender, EventArgs e)
         {
+            if (BlockWrite()) return;
             if (!TryGetSelectedEquipmentId(out var id)) return;
             using (var wh = new WarehouseSelectForm(_databasePath))
             {
@@ -227,6 +235,7 @@ namespace ComputerScan.Admin.Forms
 
         private void OnWriteOff(object sender, EventArgs e)
         {
+            if (BlockWrite()) return;
             if (!TryGetSelectedEquipmentId(out var id)) return;
             string comment = null;
             using (var prompt = new TextPromptForm("Списание", "Комментарий (необязательно):", ""))

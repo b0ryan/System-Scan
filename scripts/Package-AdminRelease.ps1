@@ -1,11 +1,12 @@
 ﻿# Сборка Release и упаковка релиза:
 #   корень — ComputerScan.Admin.exe и его .config
 #   resources — DLL, x86/x64 SQLite и клиентский exe
-#   examples — справочник, образец настроек, .env.example, TestData
+#   examples — из example/, admin.settings.example, .env.example
 #   docs — инструкции (txt/docx/pdf) и database-schema.md
 param(
-    [string]$Version = "1.3.0",
-    [string]$Configuration = "Release"
+    [string]$Version = "1.6.0",
+    [string]$Configuration = "Release",
+    [switch]$SkipZip
 )
 
 $ErrorActionPreference = "Stop"
@@ -67,7 +68,7 @@ foreach ($f in @("ComputerScan.Client.exe", "ComputerScan.Client.exe.config")) {
 }
 
 $exampleFiles = @(
-    @{ Src = (Join-Path $root "справочник.example.csv"); Name = "справочник.example.csv" },
+    @{ Src = (Join-Path $root "example\справочник.example.csv"); Name = "справочник.example.csv" },
     @{ Src = (Join-Path $root "ComputerScan.Admin\admin.settings.example"); Name = "admin.settings.example" },
     @{ Src = (Join-Path $clientBin ".env.example"); Name = ".env.example" }
 )
@@ -75,7 +76,7 @@ foreach ($item in $exampleFiles) {
     if (Test-Path $item.Src) { Copy-Item $item.Src (Join-Path $examples $item.Name) }
 }
 
-$testSrc = Join-Path $root "TestData"
+$testSrc = Join-Path $root "example\TestData"
 if (Test-Path $testSrc) {
     Copy-Item $testSrc (Join-Path $examples "TestData") -Recurse
     Get-ChildItem (Join-Path $examples "TestData") -Recurse -File |
@@ -104,7 +105,11 @@ if (Test-Path $docsSrc) {
         "Инструкция-приложение-сотрудника.txt",
         "Инструкция-приложение-сотрудника.docx",
         "Инструкция-приложение-сотрудника.pdf",
-        "Инструкция-приложение-администратора.txt"
+        "Инструкция-приложение-администратора.txt",
+        "Инструкция-приложение-администратора-1.6.md",
+        "Инструкция-приложение-администратора-1.6.txt",
+        "Инструкция-приложение-администратора-подробная.md",
+        "Инструкция-приложение-администратора(незаконченная).docx"
     )
     foreach ($name in $releaseDocNames) {
         $src = Join-Path $docsSrc $name
@@ -114,12 +119,41 @@ if (Test-Path $docsSrc) {
             Write-Warning "Нет файла документации для релиза: docs\$name"
         }
     }
+    $helpImagesSrc = Join-Path $docsSrc "client-help\images"
+    if (Test-Path $helpImagesSrc) {
+        $helpImagesDest = Join-Path $docsStage "client-help\images"
+        New-Item -ItemType Directory -Path $helpImagesDest -Force | Out-Null
+        Copy-Item (Join-Path $helpImagesSrc "*.png") $helpImagesDest
+    }
 }
 
-Write-Host "==> Zip $zipPath ..."
-if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
-Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zipPath -CompressionLevel Optimal
+$clientDocsDest = Join-Path $resources "docs"
+if (Test-Path $docsSrc) {
+    New-Item -ItemType Directory -Path $clientDocsDest -Force | Out-Null
+    foreach ($name in @(
+        "Инструкция-приложение-сотрудника.txt",
+        "Инструкция-приложение-сотрудника.pdf",
+        "Инструкция-приложение-сотрудника.docx"
+    )) {
+        $src = Join-Path $docsSrc $name
+        if (Test-Path $src) { Copy-Item $src (Join-Path $clientDocsDest $name) }
+    }
+    $helpImagesSrc = Join-Path $docsSrc "client-help\images"
+    if (Test-Path $helpImagesSrc) {
+        $helpImagesDest = Join-Path $clientDocsDest "client-help\images"
+        New-Item -ItemType Directory -Path $helpImagesDest -Force | Out-Null
+        Copy-Item (Join-Path $helpImagesSrc "*.png") $helpImagesDest
+    }
+}
+
+if (-not $SkipZip) {
+    Write-Host "==> Zip $zipPath ..."
+    if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
+    Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zipPath -CompressionLevel Optimal
+}
 
 Write-Host "Done."
 Write-Host "  Folder: $stage"
-Write-Host "  Zip:    $zipPath"
+if (-not $SkipZip) {
+    Write-Host "  Zip:    $zipPath"
+}

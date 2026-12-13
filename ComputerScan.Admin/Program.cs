@@ -17,51 +17,94 @@ namespace ComputerScan.Admin
 
             var appDir = AppDomain.CurrentDomain.BaseDirectory;
             var config = AdminConfig.Load(appDir);
-            Application.ApplicationExit += (s, e) => DatabaseExclusiveSession.Release();
-
-            if (string.IsNullOrWhiteSpace(config.DatabasePath))
+            Application.ApplicationExit += (s, e) =>
             {
-                using (var dlg = new SettingsForm(config, appDir, firstRun: true))
+                DatabaseExclusiveSession.Release();
+                DatabaseReadOnlySnapshot.Release();
+            };
+
+            var settingsPath = Path.Combine(appDir, "admin.settings");
+            var nominalDbBeforeAcquire = DatabaseExclusiveSession.ToNominalPath(
+                config.NominalDatabasePath ?? config.DatabasePath);
+            var inUseDbBeforeAcquire = DatabaseExclusiveSession.ToInUsePath(nominalDbBeforeAcquire);
+
+            if (!File.Exists(settingsPath) ||
+                string.IsNullOrWhiteSpace(nominalDbBeforeAcquire) ||
+                (!File.Exists(nominalDbBeforeAcquire) && !File.Exists(inUseDbBeforeAcquire)))
+            {
+                using (var setup = new DatabaseSetupDialog(appDir))
                 {
-                    if (dlg.ShowDialog() != DialogResult.OK)
+                    if (setup.ShowDialog() != DialogResult.OK)
                         return;
+
+                    config.DatabasePath = setup.DatabasePath;
+                    config.NominalDatabasePath = setup.DatabasePath;
+                    config.Save(appDir);
                     config = AdminConfig.Load(appDir);
                 }
             }
 
-            if (!DatabaseExclusiveSession.TryAcquire(config.DatabasePath, out var workingDbPath, out var dbBusy))
+            var nominalDb = config.NominalDatabasePath ?? config.DatabasePath;
+            if (!DatabaseExclusiveSession.TryAcquire(nominalDb, out var workingDbPath, out var dbBusy))
             {
-                MessageBox.Show(
-                    dbBusy ?? "Не удалось открыть базу данных.",
+                var offer =
+                    (dbBusy ?? "Не удалось открыть базу данных.") +
+                    "\n\nОткрыть копию базы только для чтения?\nПри закрытии приложения копия будет удалена.";
+                var choice = MessageBox.Show(
+                    offer,
                     "ComputerScan — приложение администратора",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-                return;
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question,
+                    MessageBoxDefaultButton.Button1);
+                if (choice != DialogResult.Yes)
+                    return;
+
+                if (!DatabaseReadOnlySnapshot.TryCreate(nominalDb, out var readOnlyPath, out var roError))
+                {
+                    MessageBox.Show(
+                        roError ?? "Не удалось открыть копию.",
+                        "ComputerScan — приложение администратора",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                    return;
+                }
+
+                config.NominalDatabasePath = nominalDb;
+                config.DatabasePath = readOnlyPath;
+                config.ReadOnlyDatabaseSnapshot = true;
+            }
+            else
+            {
+                config.DatabasePath = workingDbPath;
+                config.NominalDatabasePath = nominalDb;
             }
 
-            config.DatabasePath = workingDbPath;
+            if (!config.ReadOnlyDatabaseSnapshot)
+            {
+                try
+                {
+                    Data.DatabaseInitializer.EnsureCreated(config.DatabasePath);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        "Не удалось открыть базу данных:\n" + ex.Message,
+                        "ComputerScan — приложение администратора",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
+                    DatabaseExclusiveSession.Release();
+                    return;
+                }
 
-            try
-            {
-                Data.DatabaseInitializer.EnsureCreated(config.DatabasePath);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    "Не удалось открыть базу данных:\n" + ex.Message,
-                    "ComputerScan — приложение администратора",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-                return;
-            }
-
-            if (!DatabaseBackupService.TryCreateStartupBackup(config.DatabasePath, out var backupPath, out var backupError))
-            {
-                MessageBox.Show(
-                    "Не удалось создать резервную копию базы при запуске:\n" + backupError,
-                    "ComputerScan — приложение администратора",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
+                if (!DatabaseBackupService.TryCreateStartupBackup(config.DatabasePath, out var backupPath,
+                        out var backupError))
+                {
+                    MessageBox.Show(
+                        "Не удалось создать резервную копию базы при запуске:\n" + backupError,
+                        "ComputerScan — приложение администратора",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                }
             }
 
             Application.Run(new MainForm(appDir, config));

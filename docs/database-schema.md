@@ -77,6 +77,17 @@ ReferenceItem — справочники в БД (типы, адреса, скл
 | `PendingDisposition` | Техника вне состава (очередь) |
 | `OnWarehouse` | На складе |
 | `WrittenOff` | Списана |
+| `InRepair` | Отправлена в ремонт |
+
+Дополнительные сущности:
+
+- `EquipmentRepairHistory` — история отправок и возвратов техники из ремонта;
+- `WarehouseRef` — связь названия склада со справочником адресов;
+- `CartridgeCatalog` — модель принтера, картридж и аналог;
+- `CartridgeRefillDraft` и заявки заправки — черновик и архивные запросы;
+- `CartridgeRefillRequestItem` — состав заявки по картриджам.
+
+Точные названия полей следует проверять в `ComputerScan.Admin/Data/DatabaseInitializer.cs` и `SchemaMigration.cs`.
 
 ---
 

@@ -21,6 +21,7 @@ inventory.csv
 **/backup/*.db
 
 # Internal planning (not published)
+docs/AGENT-CODEBASE-MAP.md
 docs/plans/
 /plan.txt
 /plan.admin.txt
@@ -31,9 +32,9 @@ readme.txt
 agent-tools/
 справочник_*.csv
 **/*_*.csv
-!TestData/**/*.csv
-!TestData/**/*.md
-TestData/**/*_journal_*.csv
+!example/TestData/**/*.csv
+!example/TestData/**/*.md
+example/TestData/**/*_journal_*.csv
 
 # OS
 Thumbs.db

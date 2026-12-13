@@ -57,6 +57,8 @@ namespace ComputerScan.Admin.Services
         public static string ResolveFromLocation(EquipmentAdminRow row)
         {
             if (row == null) return "";
+            if (row.Status == EquipmentStatuses.InRepair)
+                return EquipmentRepairService.RepairLocationLabel;
             if (row.Status == EquipmentStatuses.OnWarehouse && !string.IsNullOrWhiteSpace(row.WarehouseName))
                 return FormatWarehouse(row.WarehouseName);
             if (row.PersonId.HasValue && !string.IsNullOrWhiteSpace(row.PersonFio))

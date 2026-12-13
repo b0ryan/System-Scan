@@ -15,6 +15,138 @@ namespace ComputerScan.Admin.Data
             EnsureEquipmentLastArmLocationColumns(conn);
             MigratePersonArmUniqueTriple(conn);
             EnsureEquipmentInventoryHistoryTable(conn);
+            EnsureCartridgeTables(conn);
+            EnsureWarehouseRefTable(conn);
+            EnsureEquipmentRepairRestoreColumns(conn);
+        }
+
+        private static void EnsureEquipmentRepairRestoreColumns(SQLiteConnection conn)
+        {
+            if (!ColumnExists(conn, "Equipment", "RepairRestoreStatus"))
+            {
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "ALTER TABLE Equipment ADD COLUMN RepairRestoreStatus TEXT";
+                    cmd.ExecuteNonQuery();
+                }
+            }
+
+            if (!ColumnExists(conn, "Equipment", "RepairRestorePersonId"))
+            {
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "ALTER TABLE Equipment ADD COLUMN RepairRestorePersonId INTEGER";
+                    cmd.ExecuteNonQuery();
+                }
+            }
+
+            if (!ColumnExists(conn, "Equipment", "RepairRestoreWarehouse"))
+            {
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "ALTER TABLE Equipment ADD COLUMN RepairRestoreWarehouse TEXT";
+                    cmd.ExecuteNonQuery();
+                }
+            }
+
+            if (!ColumnExists(conn, "Equipment", "RepairRestoreLastArmAddress"))
+            {
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "ALTER TABLE Equipment ADD COLUMN RepairRestoreLastArmAddress TEXT";
+                    cmd.ExecuteNonQuery();
+                }
+            }
+
+            if (!ColumnExists(conn, "Equipment", "RepairRestoreLastArmKabinet"))
+            {
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "ALTER TABLE Equipment ADD COLUMN RepairRestoreLastArmKabinet TEXT";
+                    cmd.ExecuteNonQuery();
+                }
+            }
+
+            if (!ColumnExists(conn, "Equipment", "RepairComment"))
+            {
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "ALTER TABLE Equipment ADD COLUMN RepairComment TEXT";
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        private static void EnsureWarehouseRefTable(SQLiteConnection conn)
+        {
+            if (!TableExists(conn, "WarehouseRef"))
+            {
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = @"
+CREATE TABLE WarehouseRef (
+    WarehouseName TEXT NOT NULL PRIMARY KEY COLLATE NOCASE,
+    Address TEXT
+);";
+                    cmd.ExecuteNonQuery();
+                }
+            }
+
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = @"
+INSERT OR IGNORE INTO WarehouseRef (WarehouseName, Address)
+SELECT Value, '' FROM ReferenceItem WHERE ListName = @n";
+                cmd.Parameters.AddWithValue("@n", ReferenceListNames.Warehouse);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        private static void EnsureCartridgeTables(SQLiteConnection conn)
+        {
+            if (TableExists(conn, "CartridgeCatalog")) return;
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = @"
+CREATE TABLE CartridgeCatalog (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    PrinterModel TEXT NOT NULL,
+    CartridgeName TEXT NOT NULL,
+    CartridgeAnalog TEXT,
+    UNIQUE (PrinterModel, CartridgeName)
+);
+CREATE TABLE CartridgeRefillDraft (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    Address TEXT,
+    Fio TEXT,
+    PrinterInv TEXT NOT NULL,
+    PrinterModel TEXT,
+    CartridgeName TEXT,
+    CartridgeAnalog TEXT,
+    Quantity INTEGER NOT NULL DEFAULT 1,
+    AddedAt TEXT
+);
+CREATE TABLE CartridgeRefillRequest (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    CreatedAt TEXT NOT NULL,
+    Address TEXT,
+    RequestText TEXT NOT NULL,
+    TotalQuantity INTEGER NOT NULL
+);
+CREATE TABLE CartridgeRefillRequestLine (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    RequestId INTEGER NOT NULL,
+    PrinterInv TEXT NOT NULL,
+    Quantity INTEGER NOT NULL,
+    PrinterModel TEXT,
+    CartridgeName TEXT,
+    CartridgeAnalog TEXT,
+    Fio TEXT,
+    FOREIGN KEY (RequestId) REFERENCES CartridgeRefillRequest(Id)
+);
+CREATE INDEX idx_cartridge_refill_line_req ON CartridgeRefillRequestLine(RequestId);";
+                cmd.ExecuteNonQuery();
+            }
         }
 
         private static void EnsureEquipmentInventoryHistoryTable(SQLiteConnection conn)

@@ -1,4 +1,4 @@
-# Easy Start
+# Быстрый старт ComputerScan 1.6
 
 Развёртывание **ComputerScan**: сборка, комплект для сотрудника, справочник, `.env`, импорт в базу.
 
@@ -7,7 +7,7 @@
 | [README.md](README.md) | Кратко для сотрудника и администратора |
 | [docs/](docs/) | Подробные инструкции (TXT / DOCX / PDF) |
 | [docs/database-schema.md](docs/database-schema.md) | Структура SQLite |
-| [TestData/admin-import/README.md](TestData/admin-import/README.md) | Тестовый импорт |
+| [example/TestData/admin-import/README.md](example/TestData/admin-import/README.md) | Тестовый импорт |
 | [release/README-RELEASE.md](release/README-RELEASE.md) | Готовый релизный комплект админки |
 
 ---
@@ -20,6 +20,11 @@
 | .NET Framework на АРМ | **4.6.2** |
 | ПК администратора | Windows 10+, **.NET Framework 4.6.2** |
 | Сборка решения | [.NET SDK](https://dotnet.microsoft.com/download) (для `ComputerScan.Admin`) или MSBuild (для клиента) |
+
+**Скачивание .NET Framework 4.6.2**
+
+1. [Прямая загрузка — Developer Pack, offline installer](https://dotnet.microsoft.com/en-us/download/dotnet-framework/thank-you/net462-developer-pack-offline-installer) (для сборки на ПК без полного комплекта разработчика).
+2. [Страница загрузки 4.6.2](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net462) — Runtime, Developer Pack и другие варианты. Для **запуска** Client и Admin на рабочих местах обычно достаточно **.NET Framework 4.6.2 Runtime** с этой страницы.
 
 ---
 
@@ -48,7 +53,7 @@ msbuild ComputerScan.Client\ComputerScan.Client.csproj /p:Configuration=Release
 powershell -ExecutionPolicy Bypass -File scripts\Package-AdminRelease.ps1
 ```
 
-Результат: `release\ComputerScan-Admin-1.3.0\` и ZIP. В корне — `ComputerScan.Admin.exe`, в `resources` — DLL и клиент, в `examples` — образцы и TestData, в **`docs`** — инструкции и описание БД (копируются из репозитория при упаковке).
+Результат: `release\ComputerScan-Admin-1.6.0\` и ZIP-файл. В корне — `ComputerScan.Admin.exe`, в `resources` — DLL и клиент, в `examples` — образцы и TestData, в `docs` — инструкции и описание базы данных.
 
 ---
 
@@ -63,7 +68,7 @@ powershell -ExecutionPolicy Bypass -File scripts\Package-AdminRelease.ps1
 
 Параметры сохраняются в **`admin.settings`** (образец: `ComputerScan.Admin\admin.settings.example`). Файл с секретами в git не коммитится.
 
-При каждом запуске рядом с базой создаётся копия в подпапке **`backup`**. Пока админка открыта, рабочий файл БД может быть переименован в `*.inuse` — не запускайте вторую копию программы на ту же базу.
+При каждом запуске рядом с базой создаётся копия в подпапке **`backup`**. Пока приложение администратора открыто, рабочий файл БД может быть переименован в `*.inuse` — не запускайте вторую копию программы на ту же базу.
 
 ---
 
@@ -104,7 +109,7 @@ powershell -ExecutionPolicy Bypass -File scripts\Package-AdminRelease.ps1
 - Кодировка **UTF-8**, разделитель **`;`**
 - В папке клиента берётся файл с **самым новым** именем (по дате в имени)
 - Пустые ячейки в сохраняемых строках не допускаются
-- Образец колонок: **`справочник.example.csv`** в корне репозитория
+- Образец колонок: **`example/справочник.example.csv`**
 
 Экспортированные справочники с реальными данными в репозиторий не включаются (см. `.gitignore`).
 
@@ -178,11 +183,10 @@ ComputerScan.sln
 ComputerScan.Client/
 ComputerScan.Admin/
 docs/                         — инструкции, database-schema.md
-TestData/admin-import/
+example/                      — справочник.example.csv, TestData/
 scripts/
 backup/README.md              — про резервные копии inventory.db
 release/
-справочник.example.csv
 ```
 
 Окно клиента: **«ComputerScan — сбор АРМ»** (в Debug-сборке может быть пометка «тест»).
@@ -191,10 +195,10 @@ release/
 
 ## Тестирование импорта
 
-Сценарии и CSV: [TestData/admin-import/](TestData/admin-import/). Пересборка файлов:
+Сценарии и CSV: [example/TestData/admin-import/](example/TestData/admin-import/). Пересборка файлов:
 
 ```text
-powershell -ExecutionPolicy Bypass -File TestData\admin-import\Generate-TestCsv.ps1
+powershell -ExecutionPolicy Bypass -File example\TestData\admin-import\Generate-TestCsv.ps1
 ```
 
 Импортируйте на **тестовой** копии `inventory.db` файлы `test_import_01` … `06` по порядку.

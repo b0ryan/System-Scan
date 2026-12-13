@@ -14,7 +14,8 @@ namespace ComputerScan.Client.Services
                 if (string.IsNullOrWhiteSpace(u?.EquipmentType)) continue;
                 var inv = u.InventoryNumber ?? string.Empty;
                 var model = u.Model ?? string.Empty;
-                parts.Add(u.EquipmentType.Trim() + " | " + inv.Trim() + " | " + model.Trim());
+                var comment = u.Comment ?? string.Empty;
+                parts.Add(u.EquipmentType.Trim() + " | " + inv.Trim() + " | " + model.Trim() + " | " + comment.Trim());
             }
             return string.Join(" || ", parts);
         }

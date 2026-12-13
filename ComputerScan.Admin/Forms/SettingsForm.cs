@@ -9,6 +9,7 @@ namespace ComputerScan.Admin.Forms
     public sealed class SettingsForm : Form
     {
         private readonly string _appDir;
+        private readonly AdminConfig _loaded;
         private readonly TextBox _txtDb;
         private readonly TextBox _txtClientExe;
         private readonly TextBox _txtRefExport;
@@ -17,6 +18,7 @@ namespace ComputerScan.Admin.Forms
         public SettingsForm(AdminConfig config, string appDir, bool firstRun)
         {
             _appDir = appDir;
+            _loaded = config;
             Text = "Настройки приложения администратора";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -53,9 +55,12 @@ namespace ComputerScan.Admin.Forms
                 layout.Controls.Add(hint, 0, row++);
             }
 
+            var dbDisplay = config.ReadOnlyDatabaseSnapshot
+                ? config.NominalDatabasePath
+                : config.DatabasePath;
             _txtDb = AddFieldRow(this, layout, row++, "База SQLite:",
-                DatabaseExclusiveSession.PathForSettings(config.DatabasePath), out var btnDb);
-            btnDb.Click += (s, e) => BrowseFile(_txtDb, "SQLite|*.db|Все|*.*", save: true);
+                DatabaseExclusiveSession.PathForSettings(dbDisplay), out var btnDb);
+            btnDb.Click += (s, e) => BrowseDatabase(_txtDb);
 
             _txtClientExe = AddFieldRow(this, layout, row++, "Клиент (.exe):", config.ClientExePath, out var btnExe);
             btnExe.Click += (s, e) => BrowseFile(_txtClientExe, "Exe|*.exe", save: false);
@@ -106,12 +111,17 @@ namespace ComputerScan.Admin.Forms
         {
             if (DialogResult == DialogResult.OK)
             {
+                var dbText = _txtDb.Text.Trim();
+                if (Directory.Exists(dbText))
+                    dbText = Path.Combine(dbText, "inventory.db");
+
                 var cfg = new AdminConfig
                 {
-                    DatabasePath = DatabaseExclusiveSession.ToNominalPath(_txtDb.Text.Trim()),
+                    DatabasePath = DatabaseExclusiveSession.ToNominalPath(dbText),
                     ClientExePath = _txtClientExe.Text.Trim(),
                     ReferenceExportFolder = _txtRefExport.Text.Trim(),
-                    DefaultSmbPath = _txtSmb.Text.Trim()
+                    DefaultSmbPath = _txtSmb.Text.Trim(),
+                    LastRefillAddress = _loaded?.LastRefillAddress
                 };
                 cfg.Save(_appDir);
             }
@@ -192,6 +202,44 @@ namespace ComputerScan.Admin.Forms
                     "Каталог, куда клиент пишет inventory.csv (сетевая или локальная папка)",
                     _txtSmb.Text, allowNewFolder: false, out var path))
                 _txtSmb.Text = path;
+        }
+
+        private void BrowseDatabase(TextBox target)
+        {
+            using (var menu = new ContextMenuStrip())
+            {
+                var existing = new ToolStripMenuItem("Выбрать существующий файл *.db");
+                existing.Click += (s, e) =>
+                {
+                    using (var dlg = new OpenFileDialog
+                    {
+                        Title = "Выберите файл базы данных ComputerScan",
+                        Filter = "База SQLite (*.db)|*.db|Все файлы (*.*)|*.*",
+                        CheckFileExists = true
+                    })
+                    {
+                        if (dlg.ShowDialog(this) == DialogResult.OK)
+                            target.Text = dlg.FileName;
+                    }
+                };
+
+                var create = new ToolStripMenuItem("Создать базу в выбранной папке (inventory.db)");
+                create.Click += (s, e) =>
+                {
+                    if (FolderPicker.TryPick(this,
+                            "Выберите папку для новой базы inventory.db",
+                            target.Text,
+                            allowNewFolder: true,
+                            out var folder))
+                    {
+                        target.Text = Path.Combine(folder, "inventory.db");
+                    }
+                };
+
+                menu.Items.Add(existing);
+                menu.Items.Add(create);
+                menu.Show(Cursor.Position);
+            }
         }
     }
 }

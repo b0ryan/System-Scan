@@ -27,7 +27,7 @@ namespace ComputerScan.Admin.Services
             {
                 Path.Combine(appDir, "examples", "справочник.example.csv"),
                 Path.Combine(appDir, "справочник.example.csv"),
-                Path.GetFullPath(Path.Combine(appDir, "..", "..", "..", "..", "справочник.example.csv"))
+                Path.GetFullPath(Path.Combine(appDir, "..", "..", "..", "..", "example", "справочник.example.csv"))
             };
             foreach (var path in candidates)
             {

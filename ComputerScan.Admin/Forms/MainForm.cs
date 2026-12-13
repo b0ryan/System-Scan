@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
+using System.IO;
 using System.Windows.Forms;
 using ComputerScan.Admin.Data;
 using ComputerScan.Admin.Services;
@@ -30,10 +31,14 @@ namespace ComputerScan.Admin.Forms
         private readonly TabControl _detailTabs;
         private readonly ToolStripStatusLabel _status;
         private readonly TextBox _txtSearch;
+        private readonly TableLayoutPanel _toolbarHost;
         private readonly FlowLayoutPanel _toolbar;
+        private readonly Button _btnHelp;
+        private AdminHelpForm _helpForm;
         private readonly FlowLayoutPanel _equipToolbar;
         private readonly FlowLayoutPanel _personToolbar;
         private readonly CheckBox _chkShowArchived;
+        private readonly CheckBox _chkSearchInChangeLog;
         private readonly Button _btnPersonCard;
         private readonly Button _btnArchivePerson;
         private readonly Button _btnRestorePerson;
@@ -42,6 +47,7 @@ namespace ComputerScan.Admin.Forms
         private readonly DataGridView _unitInfoGrid;
         private readonly Button _btnEquipEditVipNet;
         private MainListMode _listMode = MainListMode.Persons;
+        private readonly bool _readOnlyDb;
         private int? _selectedPersonId;
         private int? _selectedEquipmentId;
 
@@ -49,8 +55,11 @@ namespace ComputerScan.Admin.Forms
         {
             _appDir = appDir;
             _config = config;
+            _readOnlyDb = config.ReadOnlyDatabaseSnapshot;
 
-            Text = "ComputerScan — приложение администратора";
+            Text = _readOnlyDb
+                ? "ComputerScan — приложение администратора — Работа с копией БД только чтение"
+                : "ComputerScan — приложение администратора";
             MinimumSize = new Size(960, 600);
             ClientSize = new Size(1050, 700);
             StartPosition = FormStartPosition.CenterScreen;
@@ -58,24 +67,48 @@ namespace ComputerScan.Admin.Forms
             AutoScaleDimensions = new SizeF(96F, 96F);
             Font = new Font("Segoe UI", 9f);
 
-            _toolbar = new FlowLayoutPanel
+            _toolbarHost = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Padding = new Padding(8, 10, 8, 8),
+                ColumnCount = 2,
+                RowCount = 1,
+                Padding = new Padding(8, 10, 8, 8)
+            };
+            _toolbarHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            _toolbarHost.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            _toolbarHost.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            _toolbar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 WrapContents = true,
+                Margin = Padding.Empty,
+                Padding = Padding.Empty,
                 MinimumSize = new Size(0, 40)
             };
 
             _toolbar.Controls.Add(MakeButton("Импорт", OnImport));
             _toolbar.Controls.Add(MakeButton("Справочник", OnReference));
-            _toolbar.Controls.Add(MakeButton("Собрать приложение сотрудника", OnKit));
-            _toolbar.Controls.Add(MakeButton("Техника вне состава", OnDisposition));
-            _toolbar.Controls.Add(MakeButton("Неполноценные АРМ", OnIncompleteArm));
-            _toolbar.Controls.Add(MakeButton("Проверки", OnIntegrityChecks));
+            _toolbar.Controls.Add(MakeMenuButton("Проверка",
+                ("Проверки", OnIntegrityChecks),
+                ("Техника вне состава", OnDisposition),
+                ("Неполноценные АРМ", OnIncompleteArm)));
+            _toolbar.Controls.Add(MakeMenuButton("Сервис",
+                ("Собрать приложение сотрудника", OnKit),
+                ("Заправка картриджей", OnCartridgeRefill),
+                ("Отправка в ремонт", OnEquipmentRepair)));
             _toolbar.Controls.Add(MakeButton("Отчёты", OnReportsStub));
             _toolbar.Controls.Add(MakeButton("Настройки", OnSettings));
+
+            _btnHelp = MakeButton("Справка", OnHelp);
+            _btnHelp.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            _btnHelp.Margin = new Padding(8, 0, 0, 6);
+            _toolbarHost.Controls.Add(_toolbar, 0, 0);
+            _toolbarHost.Controls.Add(_btnHelp, 1, 0);
 
             var searchBar = new TableLayoutPanel
             {
@@ -89,25 +122,26 @@ namespace ComputerScan.Admin.Forms
             searchBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             searchBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             searchBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            searchBar.RowStyles.Add(new RowStyle(SizeType.Absolute, 32f));
+            searchBar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             var lbl = new Label
             {
-                Text = "Поиск (ФИО / инв. № / ViPNet):",
-                Dock = DockStyle.Fill,
+                Text = "Поиск",
+                AutoSize = true,
+                Anchor = AnchorStyles.Left,
                 TextAlign = ContentAlignment.MiddleLeft,
-                Margin = new Padding(0, 0, 10, 0)
+                Margin = new Padding(0, 6, 10, 0)
             };
             _txtSearch = new TextBox
             {
                 Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
-                Height = 23,
-                Margin = new Padding(0, 5, 8, 0),
-                MinimumSize = new Size(80, 0)
+                Margin = new Padding(0, 0, 8, 0),
+                MinimumSize = new Size(80, 23)
             };
+            TextBoxCueBanner.Set(_txtSearch, "поиск по ФИО инв. № или випнет");
             var btnSearch = DialogButtons.MakeBarButton("Найти");
             btnSearch.Anchor = AnchorStyles.Left | AnchorStyles.Top;
-            btnSearch.Margin = new Padding(0, 3, 0, 0);
+            btnSearch.Margin = new Padding(0);
             btnSearch.Click += (s, e) => ReloadMainList(_txtSearch.Text.Trim());
             _txtSearch.KeyDown += (s, e) =>
             {
@@ -164,6 +198,15 @@ namespace ComputerScan.Admin.Forms
             };
             listModeBar.Controls.Add(_rbListPersons);
             listModeBar.Controls.Add(_rbListEquipment);
+            _chkSearchInChangeLog = new CheckBox
+            {
+                Text = "Искать по журналу изменений",
+                AutoSize = true,
+                Checked = false,
+                Margin = new Padding(24, 4, 0, 0)
+            };
+            _chkSearchInChangeLog.CheckedChanged += (s, e) => ReloadMainList(_txtSearch.Text.Trim());
+            listModeBar.Controls.Add(_chkSearchInChangeLog);
             _btnPersonCard = MakeButton("Карточка АРМ", OnPersonCard);
             _btnArchivePerson = MakeButton("В архив", OnArchivePerson);
             _btnRestorePerson = MakeButton("Восстановить из архива", OnRestorePerson);
@@ -267,14 +310,20 @@ namespace ComputerScan.Admin.Forms
                 Panel1MinSize = 80,
                 Panel2MinSize = 120
             };
-            split.Panel1.Controls.Add(_grid);
+            var mainListHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 0, 8, 0) };
+            mainListHost.Controls.Add(_grid);
+            split.Panel1.Controls.Add(mainListHost);
             split.Panel2.Controls.Add(_detailTabs);
             Load += (s, e) =>
             {
                 split.SplitterDistance = Math.Max(180, (int)(ClientSize.Height * 0.40));
                 RefreshToolbarLayout();
             };
-            Shown += (s, e) => RefreshToolbarLayout();
+            Shown += (s, e) =>
+            {
+                RefreshToolbarLayout();
+                DialogButtons.RefreshAutoSizedButtons(searchBar);
+            };
 
             var strip = new StatusStrip();
             _status = new ToolStripStatusLabel { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
@@ -284,14 +333,17 @@ namespace ComputerScan.Admin.Forms
             Controls.Add(_personToolbar);
             Controls.Add(listModeBar);
             Controls.Add(searchBar);
-            Controls.Add(_toolbar);
+            Controls.Add(_toolbarHost);
             Controls.Add(strip);
 
             ApplyListModeUi();
             ReloadMainList(null);
             UpdateStatus();
             DialogButtons.AttachAutoSizeOnShown(this);
+            FormClosing += (s, e) => CloseHelpForm();
         }
+
+        private bool BlockReadOnlyWrite() => ReadOnlyDatabaseGuard.BlockIfReadOnly(this, _config);
 
         private void SetMainListMode(MainListMode mode)
         {
@@ -335,7 +387,26 @@ namespace ComputerScan.Admin.Forms
                 _grid.Columns["Id"].Width = 1;
             }
 
+            SetEquipmentCatalogColumnOrder();
             UpdateEquipmentButtons();
+        }
+
+        private void SetEquipmentCatalogColumnOrder()
+        {
+            if (_listMode != MainListMode.Equipment) return;
+            var order = new[]
+            {
+                "ФИО", "Кабинет", "Адрес", "Инв. №", "Тип", "Модель", "ViPNet Node Name", "Статус"
+            };
+            var idx = 0;
+            foreach (var name in order)
+            {
+                if (!_grid.Columns.Contains(name)) continue;
+                _grid.Columns[name].DisplayIndex = idx++;
+            }
+
+            if (_grid.Columns.Contains("Модель"))
+                _grid.Columns["Модель"].FillWeight = 120;
         }
 
         private void OnEquipmentCatalogSelectionChanged(object sender, EventArgs e)
@@ -378,11 +449,56 @@ namespace ComputerScan.Admin.Forms
         private void RefreshToolbarLayout()
         {
             DialogButtons.RefreshAutoSizedButtons(_toolbar);
+            DialogButtons.RefreshAutoSizedButtons(_btnHelp);
             DialogButtons.RefreshAutoSizedButtons(_personToolbar);
             DialogButtons.RefreshAutoSizedButtons(_equipToolbar);
+            _toolbarHost.PerformLayout();
             _toolbar.PerformLayout();
             _personToolbar.PerformLayout();
             _equipToolbar.PerformLayout();
+        }
+
+        private void OnHelp(object sender, EventArgs e) => ShowOrActivateHelp();
+
+        private void ShowOrActivateHelp()
+        {
+            if (_helpForm != null && !_helpForm.IsDisposed)
+            {
+                if (_helpForm.WindowState == FormWindowState.Minimized)
+                    _helpForm.WindowState = FormWindowState.Normal;
+                _helpForm.Activate();
+                return;
+            }
+
+            _helpForm = new AdminHelpForm();
+            _helpForm.FormClosed += (s, e) => _helpForm = null;
+            PositionHelpForm(_helpForm);
+            _helpForm.Show();
+        }
+
+        private void PositionHelpForm(Form help)
+        {
+            if (help == null) return;
+            var x = Left + Math.Max(0, (Width - help.Width) / 2);
+            var y = Top + Math.Max(0, (Height - help.Height) / 2);
+            var wa = Screen.FromControl(this).WorkingArea;
+            if (help.Width > wa.Width) x = wa.Left;
+            else if (x + help.Width > wa.Right) x = wa.Right - help.Width;
+            else if (x < wa.Left) x = wa.Left;
+
+            if (help.Height > wa.Height) y = wa.Top;
+            else if (y + help.Height > wa.Bottom) y = wa.Bottom - help.Height;
+            else if (y < wa.Top) y = wa.Top;
+
+            help.StartPosition = FormStartPosition.Manual;
+            help.Location = new Point(x, y);
+        }
+
+        private void CloseHelpForm()
+        {
+            if (_helpForm == null || _helpForm.IsDisposed) return;
+            _helpForm.Close();
+            _helpForm = null;
         }
 
         private static Button MakeButton(string text, EventHandler click)
@@ -390,6 +506,64 @@ namespace ComputerScan.Admin.Forms
             var b = DialogButtons.MakeBarButton(text);
             b.Click += click;
             return b;
+        }
+
+        private Button MakeMenuButton(string caption, params (string Text, EventHandler Handler)[] items)
+        {
+            var btn = new DropdownToolbarButton(caption);
+            btn.Margin = new Padding(0, 0, 8, 6);
+            DialogButtons.ApplyPreferredButtonSize(btn);
+            btn.Width += 10;
+            var menu = new ContextMenuStrip { Font = Font };
+            foreach (var entry in items)
+            {
+                var menuItem = new ToolStripMenuItem(entry.Text);
+                menuItem.Click += entry.Handler;
+                menu.Items.Add(menuItem);
+            }
+
+            btn.Click += (s, e) =>
+            {
+                var host = (Control)s;
+                menu.Show(host, new Point(0, host.Height));
+            };
+            return btn;
+        }
+
+        private void OnServiceFeatureStub(object sender, EventArgs e)
+        {
+            MessageBox.Show(
+                "Функция будет добавлена позже.",
+                Text,
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+        }
+
+        private void OnEquipmentRepair(object sender, EventArgs e)
+        {
+            try
+            {
+                using (var dlg = new EquipmentRepairForm(_config.DatabasePath, _readOnlyDb))
+                    dlg.ShowDialog(this);
+                ReloadMainList(_txtSearch.Text.Trim());
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void OnCartridgeRefill(object sender, EventArgs e)
+        {
+            try
+            {
+                using (var dlg = new CartridgeRefillForm(_appDir, _config))
+                    dlg.ShowDialog(this);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private DataGridView CreateReadOnlyGrid()
@@ -429,8 +603,11 @@ namespace ComputerScan.Admin.Forms
             var refDir = string.IsNullOrWhiteSpace(_config.ReferenceExportFolder)
                 ? _appDir
                 : _config.ReferenceExportFolder;
-            var dbLabel = DatabaseExclusiveSession.PathForSettings(_config.DatabasePath);
-            _status.Text = "БД: " + (dbLabel ?? "") + "    Экспорт справочника: " + refDir;
+            var dbLabel = _readOnlyDb
+                ? _config.NominalDatabasePath
+                : DatabaseExclusiveSession.PathForSettings(_config.DatabasePath);
+            var ro = _readOnlyDb ? "    [копия только чтение]" : "";
+            _status.Text = "БД: " + (dbLabel ?? "") + ro + "    Экспорт справочника: " + refDir;
         }
 
         private void OnPersonGridBound(object sender, DataGridViewBindingCompleteEventArgs e)
@@ -489,6 +666,7 @@ namespace ComputerScan.Admin.Forms
 
         private void OnPersonCard(object sender, EventArgs e)
         {
+            if (BlockReadOnlyWrite()) return;
             if (!TryGetSelectedPersonId(out var personId)) return;
             PersonCardRow row;
             try
@@ -503,7 +681,11 @@ namespace ComputerScan.Admin.Forms
 
             if (row == null || row.IsArchived) return;
 
-            using (var dlg = new PersonCardForm(row))
+            IList<string> addresses;
+            using (var conn = DatabaseInitializer.Open(_config.DatabasePath))
+                addresses = ReferenceItemRepository.GetValues(conn, ReferenceListNames.Address);
+
+            using (var dlg = new PersonCardForm(row, addresses))
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 try
@@ -524,6 +706,7 @@ namespace ComputerScan.Admin.Forms
 
         private void OnArchivePerson(object sender, EventArgs e)
         {
+            if (BlockReadOnlyWrite()) return;
             if (!TryGetSelectedPersonId(out var personId)) return;
             var dr = MessageBox.Show(
                 "Переместить АРМ в архив?\n\nТехника, которая была на АРМ, попадёт в «Техника вне состава» (склад не назначается автоматически).",
@@ -545,6 +728,7 @@ namespace ComputerScan.Admin.Forms
 
         private void OnRestorePerson(object sender, EventArgs e)
         {
+            if (BlockReadOnlyWrite()) return;
             if (!TryGetSelectedPersonId(out var personId)) return;
             try
             {
@@ -663,6 +847,7 @@ namespace ComputerScan.Admin.Forms
 
         private void OnEquipReassign(object sender, EventArgs e)
         {
+            if (BlockReadOnlyWrite()) return;
             if (!TryGetSelectedOnArmEquipmentId(out var equipId)) return;
             var ownerPersonId = GetOwnerPersonIdForEquipActions(equipId);
             if (!ownerPersonId.HasValue) return;
@@ -702,6 +887,7 @@ namespace ComputerScan.Admin.Forms
 
         private void OnEquipWarehouse(object sender, EventArgs e)
         {
+            if (BlockReadOnlyWrite()) return;
             if (!TryGetSelectedOnArmEquipmentId(out var equipId)) return;
             var ownerPersonId = GetOwnerPersonIdForEquipActions(equipId);
             if (!ownerPersonId.HasValue) return;
@@ -739,6 +925,7 @@ namespace ComputerScan.Admin.Forms
 
         private void OnEquipWriteOff(object sender, EventArgs e)
         {
+            if (BlockReadOnlyWrite()) return;
             if (!TryGetSelectedOnArmEquipmentId(out var equipId)) return;
             var ownerPersonId = GetOwnerPersonIdForEquipActions(equipId);
             if (!ownerPersonId.HasValue) return;
@@ -774,6 +961,7 @@ namespace ComputerScan.Admin.Forms
 
         private void OnEquipEditInv(object sender, EventArgs e)
         {
+            if (BlockReadOnlyWrite()) return;
             if (!TryGetSelectedEquipmentId(out var equipId)) return;
             var inv = GetSelectedEquipInventoryNumber();
             using (var prompt = new TextPromptForm("Инвентарный номер", "Новый инв. № (было: " + inv + ")", inv))
@@ -801,6 +989,7 @@ namespace ComputerScan.Admin.Forms
 
         private void OnEquipEditModel(object sender, EventArgs e)
         {
+            if (BlockReadOnlyWrite()) return;
             if (!TryGetSelectedOnArmEquipmentId(out var equipId)) return;
             var inv = GetSelectedEquipInventoryNumber();
             string current;
@@ -832,6 +1021,7 @@ namespace ComputerScan.Admin.Forms
 
         private void OnEquipEditVipNet(object sender, EventArgs e)
         {
+            if (BlockReadOnlyWrite()) return;
             if (!TryGetSelectedEquipmentId(out var equipId)) return;
             VipNetSnapshotFields initial;
             if (!EquipmentDetailQuery.TryLoadVipNetFields(_config.DatabasePath, equipId, out initial))
@@ -957,7 +1147,8 @@ namespace ComputerScan.Admin.Forms
         {
             try
             {
-                _grid.DataSource = EquipmentCatalogQuery.LoadAll(_config.DatabasePath, filter);
+                _grid.DataSource = EquipmentCatalogQuery.LoadAll(_config.DatabasePath, filter,
+                    _chkSearchInChangeLog.Checked);
                 if (_grid.Rows.Count > 0)
                     _grid.Rows[0].Selected = true;
                 else
@@ -991,27 +1182,40 @@ namespace ComputerScan.Admin.Forms
                     }
                     else
                     {
+                        var fioMatch = MainListSearchSql.FioWordMatch("p.Fio");
+                        var journalClause = "";
+                        if (_chkSearchInChangeLog.Checked)
+                        {
+                            journalClause = @" OR EXISTS (
+                                      SELECT 1 FROM Equipment ex
+                                      LEFT JOIN EquipmentInventoryHistory hx ON hx.EquipmentId = ex.Id
+                                      WHERE ex.PersonId = p.Id
+                                        AND (hx.OldInventoryNumber LIKE @f OR hx.NewInventoryNumber LIKE @f))
+                                  OR EXISTS (
+                                      SELECT 1 FROM EquipmentMovementLog m
+                                      WHERE (m.FromPersonId = p.Id OR m.ToPersonId = p.Id
+                                             OR m.EquipmentId IN (SELECT Id FROM Equipment WHERE PersonId = p.Id))
+                                        AND (m.InventoryNumber LIKE @f
+                                             OR m.FromText LIKE @f
+                                             OR m.ToText LIKE @f
+                                             OR IFNULL(m.Details, '') LIKE @f))";
+                        }
+
                         cmd.CommandText =
                             @"SELECT DISTINCT p.Id, p.Fio AS ""ФИО"", p.Kabinet AS ""Кабинет"", p.Address AS ""Адрес"",
                                      p.LastScanDate AS ""Дата сбора"",
                                      (SELECT COUNT(*) FROM Equipment e2 WHERE e2.PersonId = p.Id AND e2.Status = 'OnArm') AS ""Ед. техники"",
                                      COALESCE(p.IsArchived, 0) AS IsArchived
                               FROM Person p
-                              LEFT JOIN Equipment eq ON eq.PersonId = p.Id
-                              WHERE (p.Fio LIKE @f OR eq.InventoryNumber LIKE @f
-                                  OR EXISTS (
-                                      SELECT 1 FROM Equipment ex
-                                      LEFT JOIN EquipmentInventoryHistory hx ON hx.EquipmentId = ex.Id
-                                      WHERE ex.PersonId = p.Id
-                                        AND (ex.InventoryNumber LIKE @f
-                                             OR hx.OldInventoryNumber LIKE @f
-                                             OR hx.NewInventoryNumber LIKE @f))
+                              LEFT JOIN Equipment eq ON eq.PersonId = p.Id AND eq.Status = 'OnArm'
+                              WHERE (" + fioMatch + @" OR eq.InventoryNumber LIKE @f" + journalClause + @"
                                   OR EXISTS (
                                       SELECT 1 FROM Equipment ex
                                       INNER JOIN ScanSnapshot sx ON sx.EquipmentId = ex.Id
-                                      WHERE ex.PersonId = p.Id AND sx.VipNetNodeName LIKE @f))" + archiveFilter + @"
+                                      WHERE ex.PersonId = p.Id AND ex.Status = 'OnArm'
+                                        AND sx.VipNetNodeName LIKE @f))" + archiveFilter + @"
                               ORDER BY p.Fio";
-                        cmd.Parameters.AddWithValue("@f", "%" + filter + "%");
+                        MainListSearchSql.BindFioAndContainsFilter(cmd, filter);
                     }
 
                     var table = new DataTable();
@@ -1033,28 +1237,35 @@ namespace ComputerScan.Admin.Forms
 
         private void OnImport(object sender, EventArgs e)
         {
+            if (BlockReadOnlyWrite()) return;
             using (var dlg = new OpenFileDialog
             {
-                Filter = "CSV|*.csv|Все|*.*",
-                Title = "Выберите inventory.csv или резервный ФИО.csv"
+                Filter = "CSV inventory|*.csv|Excel — техника вне состава|*.xlsx|Все|*.*",
+                Title = "Импорт: inventory.csv или XLSX техники вне состава АРМ"
             })
             {
                 if (dlg.ShowDialog() != DialogResult.OK) return;
 
-                var force = false;
-                if (InventoryImportService.IsFileAlreadyImported(_config.DatabasePath, dlg.FileName))
-                {
-                    var dr = MessageBox.Show(
-                        "Этот файл уже импортировался (тот же хэш). Повторить импорт?\nСтроки с тем же ФИО и датой сбора будут пропущены.",
-                        Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                    if (dr != DialogResult.Yes) return;
-                    force = true;
-                }
-
                 ImportResult importResult;
+                var isXlsx = string.Equals(Path.GetExtension(dlg.FileName), ".xlsx", StringComparison.OrdinalIgnoreCase);
                 try
                 {
-                    importResult = InventoryImportService.ImportFromFile(_config.DatabasePath, dlg.FileName, force);
+                    if (isXlsx)
+                        importResult = OutOfArmXlsxImportService.ImportFromFile(_config.DatabasePath, dlg.FileName);
+                    else
+                    {
+                        var force = false;
+                        if (InventoryImportService.IsFileAlreadyImported(_config.DatabasePath, dlg.FileName))
+                        {
+                            var dr = MessageBox.Show(
+                                "Этот файл уже импортировался (тот же хэш). Повторить импорт?\nСтроки с тем же ФИО и датой сбора будут пропущены.",
+                                Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                            if (dr != DialogResult.Yes) return;
+                            force = true;
+                        }
+
+                        importResult = InventoryImportService.ImportFromFile(_config.DatabasePath, dlg.FileName, force);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -1064,36 +1275,41 @@ namespace ComputerScan.Admin.Forms
 
                 if (importResult.Errors.Count > 0)
                 {
-                    MessageBox.Show(string.Join(Environment.NewLine, importResult.Errors), Text,
-                        MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
+                    var errText = string.Join(Environment.NewLine, importResult.Errors);
+                    if (importResult.RowsApplied > 0)
+                        errText += Environment.NewLine + Environment.NewLine + "Часть строк могла быть записана до ошибки.";
+                    MessageBox.Show(errText, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    if (importResult.RowsApplied == 0) return;
                 }
 
                 var msg = "Всего строк: " + importResult.RowsTotal +
                           "\nПрименено: " + importResult.RowsApplied +
                           "\nПропущено: " + importResult.RowsSkipped;
-                if (importResult.RenameSucceeded)
+                if (!isXlsx && importResult.RenameSucceeded)
                     msg += "\n\nФайл переименован:\n" + importResult.JournalPath;
-                else if (!string.IsNullOrEmpty(importResult.RenameError))
-                    msg += "\n\n" + string.Join("\n", importResult.Warnings);
+                else if (!isXlsx && !string.IsNullOrEmpty(importResult.RenameError))
+                    msg += "\n\n" + importResult.RenameError;
 
                 if (importResult.Warnings.Count > 0)
                     msg += "\n\n" + string.Join("\n", importResult.Warnings);
 
                 var importIcon = MessageBoxIcon.Information;
-                if (!importResult.RenameSucceeded || importResult.Warnings.Count > 0)
+                if (importResult.Warnings.Count > 0 || (!isXlsx && !importResult.RenameSucceeded))
                     importIcon = MessageBoxIcon.Warning;
 
                 MessageBox.Show(msg, Text, MessageBoxButtons.OK, importIcon);
 
-                var armDlg = new List<string>();
-                foreach (var w in importResult.Warnings)
-                    if (w.IndexOf("неполн", StringComparison.CurrentCultureIgnoreCase) >= 0 ||
-                        w.IndexOf("АРМ", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        w.IndexOf("монитор", StringComparison.CurrentCultureIgnoreCase) >= 0)
-                        armDlg.Add(w);
-                if (armDlg.Count > 0)
-                    IncompleteArmWarningForm.ShowWarning(this, armDlg);
+                if (!isXlsx)
+                {
+                    var armDlg = new List<string>();
+                    foreach (var w in importResult.Warnings)
+                        if (w.IndexOf("неполн", StringComparison.CurrentCultureIgnoreCase) >= 0 ||
+                            w.IndexOf("АРМ", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            w.IndexOf("монитор", StringComparison.CurrentCultureIgnoreCase) >= 0)
+                            armDlg.Add(w);
+                    if (armDlg.Count > 0)
+                        IncompleteArmWarningForm.ShowWarning(this, armDlg);
+                }
 
                 ReloadMainList(_txtSearch.Text.Trim());
             }
@@ -1108,7 +1324,8 @@ namespace ComputerScan.Admin.Forms
                            string.IsNullOrWhiteSpace(_config.ReferenceExportFolder)
                                ? _appDir
                                : _config.ReferenceExportFolder,
-                           _appDir))
+                           _appDir,
+                           _config.ReadOnlyDatabaseSnapshot))
                 {
                     dlg.ShowDialog(this);
                 }
@@ -1153,7 +1370,7 @@ namespace ComputerScan.Admin.Forms
         {
             try
             {
-                using (var dlg = new DispositionForm(_config.DatabasePath))
+                using (var dlg = new DispositionForm(_config.DatabasePath, _config.ReadOnlyDatabaseSnapshot))
                 {
                     dlg.ShowDialog(this);
                 }
@@ -1187,16 +1404,26 @@ namespace ComputerScan.Admin.Forms
             using (var dlg = new SettingsForm(_config, _appDir, firstRun: false))
             {
                 if (dlg.ShowDialog() != DialogResult.OK) return;
+                var copyPath = _readOnlyDb ? _config.DatabasePath : null;
                 _config = AdminConfig.Load(_appDir);
-                try
+                if (_readOnlyDb)
                 {
-                    DatabaseInitializer.EnsureCreated(_config.DatabasePath);
+                    _config.ReadOnlyDatabaseSnapshot = true;
+                    _config.DatabasePath = copyPath;
                 }
-                catch (Exception ex)
+                else
                 {
-                    MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
+                    try
+                    {
+                        DatabaseInitializer.EnsureCreated(_config.DatabasePath);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return;
+                    }
                 }
+
                 ReloadMainList(_txtSearch.Text.Trim());
                 UpdateStatus();
             }

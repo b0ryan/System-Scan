@@ -62,7 +62,59 @@ namespace ComputerScan.Admin.Services
             File.WriteAllText(envPath, env.FormatFileContent(), new UTF8Encoding(false));
             result.CopiedFiles.Add(envPath);
 
+            CopyClientHelpDocs(clientExePath, kitDir, result);
+
             return result;
+        }
+
+        private static void CopyClientHelpDocs(string clientExePath, string kitDir, ClientKitResult result)
+        {
+            var clientDir = Path.GetDirectoryName(clientExePath);
+            if (string.IsNullOrEmpty(clientDir)) return;
+
+            var docsCandidates = new[]
+            {
+                Path.Combine(clientDir, "docs"),
+                Path.GetFullPath(Path.Combine(clientDir, "..", "..", "..", "docs"))
+            };
+            string docsSrc = null;
+            foreach (var c in docsCandidates)
+            {
+                if (File.Exists(Path.Combine(c, "Инструкция-приложение-сотрудника.txt")))
+                {
+                    docsSrc = c;
+                    break;
+                }
+            }
+
+            if (docsSrc == null) return;
+
+            var docsDest = Path.Combine(kitDir, "docs");
+            Directory.CreateDirectory(docsDest);
+            foreach (var name in new[]
+                     {
+                         "Инструкция-приложение-сотрудника.txt",
+                         "Инструкция-приложение-сотрудника.pdf",
+                         "Инструкция-приложение-сотрудника.docx"
+                     })
+            {
+                var src = Path.Combine(docsSrc, name);
+                if (!File.Exists(src)) continue;
+                var dest = Path.Combine(docsDest, name);
+                File.Copy(src, dest, true);
+                result.CopiedFiles.Add(dest);
+            }
+
+            var imagesSrc = Path.Combine(docsSrc, "client-help", "images");
+            if (!Directory.Exists(imagesSrc)) return;
+            var imagesDest = Path.Combine(docsDest, "client-help", "images");
+            Directory.CreateDirectory(imagesDest);
+            foreach (var file in Directory.GetFiles(imagesSrc, "*.png"))
+            {
+                var dest = Path.Combine(imagesDest, Path.GetFileName(file));
+                File.Copy(file, dest, true);
+                result.CopiedFiles.Add(dest);
+            }
         }
 
         private static void CopyFile(string source, string destFolder, ClientKitResult result)

@@ -1,6 +1,6 @@
-# ComputerScan Admin — комплект 1.3.0
+# ComputerScan Admin — комплект 1.6.0
 
-Готовая сборка: **админка** в корне, библиотеки и **клиент** в `resources`, образцы в `examples`, **инструкции** в `docs`.
+Готовая сборка приложения администратора 1.6.0: исполняемый файл в корне, библиотеки и клиент в `resources`, образцы в `examples`, инструкции в `docs`.
 
 ## Запуск
 
@@ -10,7 +10,7 @@
 
 | Файл / папка | Назначение |
 |--------------|------------|
-| `ComputerScan.Admin.exe` | Админка |
+| `ComputerScan.Admin.exe` | Приложение администратора |
 | `ComputerScan.Admin.exe.config` | Рядом с exe. Внутри поиск библиотек в `resources` |
 | `resources\` | DLL, `x86`/`x64` (SQLite) и `ComputerScan.Client.exe` для комплекта сотрудника |
 | `ReportTemplates\` | Шаблоны отчётов Excel |
@@ -20,12 +20,19 @@
 | `examples\` | `справочник.example.csv`, образец настроек, `.env.example`, `TestData` |
 | `docs\` | Инструкции для сотрудника и администратора (TXT, DOCX, PDF), `database-schema.md` |
 
-Не переносите DLL из `resources` в корень и не удаляйте `ComputerScan.Admin.exe.config`: без него админка не найдёт библиотеки.
+Не переносите DLL из `resources` в корень и не удаляйте `ComputerScan.Admin.exe.config`: без него приложение администратора не найдёт библиотеки.
 
 ## Требования
 
 - Windows 10+ (или Windows 7 SP1 с обновлениями)
-- **.NET Framework 4.6.2** (обычно уже установлен)
+- **.NET Framework 4.6.2** (на многих ПК уже установлен)
+
+Если при запуске exe сообщается об отсутствии .NET 4.6.2:
+
+1. [Прямая загрузка — Developer Pack, offline installer](https://dotnet.microsoft.com/en-us/download/dotnet-framework/thank-you/net462-developer-pack-offline-installer)
+2. [Страница загрузки 4.6.2](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net462) — на ней выберите **Runtime**, если нужен только запуск программ (без сборки из исходников).
+
+Подробнее о сборке из репозитория: [EASY-START.md](../EASY-START.md) в корне проекта.
 
 ## Тестовый импорт
 
@@ -33,4 +40,4 @@
 
 ## Сборка из исходников
 
-`scripts\Package-AdminRelease.ps1` → папка `release\ComputerScan-Admin-1.3.0\` и zip.
+`scripts\Package-AdminRelease.ps1 -Version 1.6.0` → папка `release\ComputerScan-Admin-1.6.0\` и ZIP-файл.

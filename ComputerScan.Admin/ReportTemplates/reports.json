@@ -28,5 +28,10 @@
     "id": "equipment_full_export",
     "title": "Полная выгрузка всей техники (с сотрудником и снимком ПК)",
     "handler": "equipment_full"
+  },
+  {
+    "id": "out_of_arm_import_template",
+    "title": "Бланк импорта техники вне состава АРМ (XLSX)",
+    "handler": "out_of_arm_import_template"
   }
 ]

@@ -1,3 +1,4 @@
+using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -16,31 +17,44 @@ namespace ComputerScan.Admin.Forms
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(400, 130);
-            MinimumSize = new Size(320, 120);
             Font = new Font("Segoe UI", 9f);
             Padding = new Padding(12);
+            ClientSize = new Size(420, 165);
+            MinimumSize = new Size(340, 130);
+
+            const int gapAfterLabel = 14;
+            var fieldH = Math.Max(28, TextRenderer.MeasureText("Mg", Font).Height + 10);
 
             var lbl = new Label
             {
                 Text = prompt,
-                Dock = DockStyle.Top,
                 AutoSize = true,
-                MaximumSize = new Size(380, 0),
-                Padding = new Padding(0, 0, 0, 8)
+                MaximumSize = new Size(ClientSize.Width - Padding.Horizontal, 0),
+                Dock = DockStyle.Top
+            };
+            var labelGap = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = gapAfterLabel
             };
             _text = new TextBox
             {
+                Text = initial ?? "",
                 Dock = DockStyle.Top,
-                Text = initial ?? ""
+                Height = fieldH
             };
+
+            var body = new Panel { Dock = DockStyle.Fill };
+            body.Controls.Add(_text);
+            body.Controls.Add(labelGap);
+            body.Controls.Add(lbl);
 
             var footer = new Panel
             {
                 Dock = DockStyle.Bottom,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Padding = new Padding(0, 10, 0, 0)
+                Padding = new Padding(0, 12, 0, 0)
             };
             var cancel = DialogButtons.MakeDialogButton("Отмена", DialogResult.Cancel);
             var ok = DialogButtons.MakeDialogButton("OK", DialogResult.OK);
@@ -48,14 +62,16 @@ namespace ComputerScan.Admin.Forms
             CancelButton = cancel;
             footer.Controls.Add(DialogButtons.MakeDialogButtonBar(cancel, ok));
 
-            var body = new Panel { Dock = DockStyle.Fill };
-            body.Controls.Add(_text);
-            body.Controls.Add(lbl);
-
             Controls.Add(footer);
             Controls.Add(body);
 
             DialogButtons.AttachAutoSizeOnShown(this);
+            Shown += (s, e) =>
+            {
+                DialogButtons.RefreshAutoSizedButtons(footer);
+                var h = Math.Max(fieldH, ok.Height);
+                _text.Height = h;
+            };
         }
     }
 }

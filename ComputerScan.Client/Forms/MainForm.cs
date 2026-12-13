@@ -31,6 +31,7 @@ namespace ComputerScan.Client.Forms
         private Button _btnCollect;
         private Button _btnSave;
         private ToolStripStatusLabel _status;
+        private ClientHelpForm _helpForm;
         private DefaultPrinterSnapshot _lastPrinterSnapshot;
 
         private const int ArmGridRowHeight = 48;
@@ -50,6 +51,8 @@ namespace ComputerScan.Client.Forms
             ReloadReferenceAndEnv();
             SeedDefaultArmRows();
             RunCollect(mergeManual: false);
+
+            FormClosing += (s, e) => CloseHelpForm();
         }
 
         private void BuildUi()
@@ -73,13 +76,34 @@ namespace ComputerScan.Client.Forms
             root.Controls.Add(BuildTechGroup(), 0, 2);
             root.Controls.Add(BuildProgramsGroup(), 0, 3);
 
-            var bottom = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, AutoSize = true };
+            var bottom = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Margin = new Padding(0)
+            };
+            bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var bottomLeft = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Margin = new Padding(0)
+            };
             _btnCollect = new Button { Text = "Собрать заново", AutoSize = true, Margin = new Padding(0, 8, 8, 0) };
             _btnSave = new Button { Text = "Сохранить и выгрузить", AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
+            var btnHelp = new Button { Text = "Справка", AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
             _btnCollect.Click += (s, e) => RunCollect(mergeManual: true);
             _btnSave.Click += (s, e) => SaveAndExport();
-            bottom.Controls.Add(_btnCollect);
-            bottom.Controls.Add(_btnSave);
+            btnHelp.Click += (s, e) => ShowOrActivateHelp();
+            bottomLeft.Controls.Add(_btnCollect);
+            bottomLeft.Controls.Add(_btnSave);
+            bottom.Controls.Add(bottomLeft, 0, 0);
+            bottom.Controls.Add(btnHelp, 1, 0);
             root.Controls.Add(bottom, 0, 4);
 
             var strip = new StatusStrip();
@@ -126,7 +150,7 @@ namespace ComputerScan.Client.Forms
 
             var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
             var btnAdd = new Button { Text = "+ ещё единица", AutoSize = true };
-            btnAdd.Click += (s, e) => AddArmRow(null, null, null);
+            btnAdd.Click += (s, e) => AddArmRow(null, null, null, null);
             bar.Controls.Add(btnAdd);
             layout.Controls.Add(bar, 0, 0);
 
@@ -167,6 +191,12 @@ namespace ComputerScan.Client.Forms
             {
                 Name = "colModel",
                 HeaderText = "Модель",
+                DefaultCellStyle = { Padding = new Padding(2, 4, 2, 4) }
+            });
+            _dgvArm.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "colComment",
+                HeaderText = "Комментарий",
                 DefaultCellStyle = { Padding = new Padding(2, 4, 2, 4) }
             });
             var colDel = new DataGridViewButtonColumn
@@ -350,9 +380,9 @@ namespace ComputerScan.Client.Forms
         private void SeedDefaultArmRows()
         {
             _dgvArm.Rows.Clear();
-            AddArmRow(PickType("Компьютер"), "", ModelPlaceholder);
-            AddArmRow(PickType("Монитор"), "", ModelPlaceholder);
-            AddArmRow(PickType("Принтер"), "", ModelPlaceholder);
+            AddArmRow(PickType("Компьютер"), "", ModelPlaceholder, null);
+            AddArmRow(PickType("Монитор"), "", ModelPlaceholder, null);
+            AddArmRow(PickType("Принтер"), "", ModelPlaceholder, null);
         }
 
         private string PickType(string preferred)
@@ -363,7 +393,7 @@ namespace ComputerScan.Client.Forms
             return preferred;
         }
 
-        private void AddArmRow(string type, string inv, string model)
+        private void AddArmRow(string type, string inv, string model, string comment)
         {
             var i = _dgvArm.Rows.Add();
             var row = _dgvArm.Rows[i];
@@ -371,6 +401,7 @@ namespace ComputerScan.Client.Forms
             if (!string.IsNullOrEmpty(type)) row.Cells["colType"].Value = type;
             row.Cells["colInv"].Value = inv ?? "";
             row.Cells["colModel"].Value = model ?? "";
+            row.Cells["colComment"].Value = comment ?? "";
         }
 
         private void NormalizeArmGridRowHeights()
@@ -487,7 +518,7 @@ namespace ComputerScan.Client.Forms
             if (printerRow == null && printer != null && !printer.SkipAsShared &&
                 !string.IsNullOrWhiteSpace(printer.ModelLabel))
             {
-                AddArmRow(PickType(printer.EquipmentTypeName), "", ModelPlaceholder);
+                AddArmRow(PickType(printer.EquipmentTypeName), "", ModelPlaceholder, null);
                 printerRow = FindPrintDeviceRow();
             }
 
@@ -692,7 +723,8 @@ namespace ComputerScan.Client.Forms
                 {
                     EquipmentType = tp,
                     InventoryNumber = (row.Cells["colInv"].Value as string ?? "").Trim(),
-                    Model = model
+                    Model = model,
+                    Comment = (row.Cells["colComment"].Value as string ?? "").Trim()
                 });
             }
             ArmInventoryHelper.ApplyStandardSuffixes(list);
@@ -754,6 +786,47 @@ namespace ComputerScan.Client.Forms
             MessageBox.Show(
                 "Не удалось записать на общую папку:\n" + share.Message + "\n\nСохранён резерв:\n" + fallback + "\n\nЛокальный журнал: " + localCsv,
                 Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        private void ShowOrActivateHelp()
+        {
+            if (_helpForm != null && !_helpForm.IsDisposed)
+            {
+                if (_helpForm.WindowState == FormWindowState.Minimized)
+                    _helpForm.WindowState = FormWindowState.Normal;
+                _helpForm.Activate();
+                return;
+            }
+
+            _helpForm = new ClientHelpForm(_appDir);
+            _helpForm.FormClosed += (s, e) => _helpForm = null;
+            PositionHelpForm(_helpForm);
+            _helpForm.Show();
+        }
+
+        private void PositionHelpForm(Form help)
+        {
+            if (help == null) return;
+            var x = Left + Math.Max(0, (Width - help.Width) / 2);
+            var y = Top + Math.Max(0, (Height - help.Height) / 2);
+            var wa = Screen.FromControl(this).WorkingArea;
+            if (help.Width > wa.Width) x = wa.Left;
+            else if (x + help.Width > wa.Right) x = wa.Right - help.Width;
+            else if (x < wa.Left) x = wa.Left;
+
+            if (help.Height > wa.Height) y = wa.Top;
+            else if (y + help.Height > wa.Bottom) y = wa.Bottom - help.Height;
+            else if (y < wa.Top) y = wa.Top;
+
+            help.StartPosition = FormStartPosition.Manual;
+            help.Location = new Point(x, y);
+        }
+
+        private void CloseHelpForm()
+        {
+            if (_helpForm == null || _helpForm.IsDisposed) return;
+            _helpForm.Close();
+            _helpForm = null;
         }
 
     }

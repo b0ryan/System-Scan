@@ -134,6 +134,19 @@ namespace ComputerScan.Admin.Services
             return sb.ToString().TrimEnd();
         }
 
+        /// <summary>Краткая модель для списка техники (без S/N, разрешения и прочих характеристик).</summary>
+        public static string CatalogDisplayModel(string type, string equipModel, string equipmentSnapshotDetail)
+        {
+            if (IsComputer(type)) return "";
+            if (IsMonitor(type))
+            {
+                ParseMonitor(equipModel, equipmentSnapshotDetail, out _, out var model, out _);
+                return (model ?? "").Trim();
+            }
+
+            return (equipModel ?? "").Trim();
+        }
+
         public static string AppendLine(string text, string line)
         {
             if (string.IsNullOrWhiteSpace(line)) return text ?? "";

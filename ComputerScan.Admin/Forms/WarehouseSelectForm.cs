@@ -1,3 +1,4 @@
+using System;
 using System.Drawing;
 using System.Windows.Forms;
 using ComputerScan.Admin.Data;
@@ -9,7 +10,23 @@ namespace ComputerScan.Admin.Forms
     {
         private readonly ComboBox _cmb;
 
-        public string WarehouseName => (_cmb.Text ?? "").Trim();
+        public string WarehouseName
+        {
+            get
+            {
+                if (_cmb.SelectedItem is WarehouseRefRow row)
+                    return (row.Name ?? "").Trim();
+                return ExtractWarehouseName(_cmb.Text);
+            }
+        }
+
+        private static string ExtractWarehouseName(string text)
+        {
+            var t = (text ?? "").Trim();
+            if (t.Length == 0) return "";
+            var sep = t.IndexOf(" — ", StringComparison.Ordinal);
+            return sep > 0 ? t.Substring(0, sep).Trim() : t;
+        }
 
         public WarehouseSelectForm(string databasePath)
         {
@@ -39,8 +56,10 @@ namespace ComputerScan.Admin.Forms
                 DropDownStyle = ComboBoxStyle.DropDown
             };
             using (var conn = DatabaseInitializer.Open(databasePath))
-            foreach (var w in ReferenceItemRepository.GetValues(conn, ReferenceListNames.Warehouse))
-                _cmb.Items.Add(w);
+            {
+                foreach (var w in WarehouseRefRepository.ListAll(conn))
+                    _cmb.Items.Add(w);
+            }
             if (_cmb.Items.Count > 0) _cmb.SelectedIndex = 0;
 
             var footer = new Panel

@@ -64,6 +64,7 @@ namespace ComputerScan.Admin.Services
                 case EquipmentStatuses.OnArm: return "На АРМ";
                 case EquipmentStatuses.PendingDisposition: return "Вне состава";
                 case EquipmentStatuses.OnWarehouse: return "На складе";
+                case EquipmentStatuses.InRepair: return "В ремонте";
                 case EquipmentStatuses.WrittenOff: return "Списано";
                 default: return status;
             }

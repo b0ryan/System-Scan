@@ -33,14 +33,9 @@ namespace ComputerScan.Admin.Services
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText =
-                    @"SELECT e.Id, e.InventoryNumber AS ""Инв. №"", e.EquipmentType AS ""Тип"", e.Model AS ""Характеристики"",
-                             CASE e.Status
-                               WHEN 'PendingDisposition' THEN 'Вне состава'
-                               WHEN 'OnWarehouse' THEN 'На складе'
-                               ELSE e.Status
-                             END AS ""Статус"",
-                             e.WarehouseName AS ""Склад"", e.DispositionNote AS ""Комментарий"",
-                             p.Fio AS ""Было у сотрудника"", e.LastSeenScanDate AS ""Дата""
+                    @"SELECT e.Id, e.InventoryNumber, e.EquipmentType, e.Model, e.SnapshotDetail,
+                             e.Status, e.LastArmAddress, e.LastArmKabinet, e.WarehouseName,
+                             e.DispositionNote, p.Fio, e.LastSeenScanDate
                       FROM Equipment e
                       LEFT JOIN Person p ON p.Id = e.PersonId
                       WHERE e.Status IN (@st1, @st2)
@@ -61,6 +56,7 @@ namespace ComputerScan.Admin.Services
             table.Columns.Add("Тип", typeof(string));
             table.Columns.Add("Характеристики", typeof(string));
             table.Columns.Add("Статус", typeof(string));
+            table.Columns.Add("Адрес", typeof(string));
             table.Columns.Add("Склад", typeof(string));
             table.Columns.Add("Комментарий", typeof(string));
             table.Columns.Add("Было у сотрудника", typeof(string));
@@ -71,17 +67,49 @@ namespace ComputerScan.Admin.Services
 
             while (r.Read())
             {
+                var status = Str(r, 5);
+                var addr = Str(r, 6);
+                var kab = Str(r, 7);
+                var wh = Str(r, 8);
                 table.Rows.Add(
                     r.GetInt32(0),
                     Str(r, 1),
                     Str(r, 2),
-                    Str(r, 3),
-                    Str(r, 4),
-                    Str(r, 5),
-                    Str(r, 6),
-                    Str(r, 7),
-                    Str(r, 8));
+                    FormatDispositionCharacteristics(Str(r, 3), Str(r, 4)),
+                    FormatDispositionStatus(status),
+                    FormatDispositionDash(addr),
+                    FormatDispositionLocationColumn(status, kab, wh),
+                    Str(r, 9),
+                    Str(r, 10),
+                    Str(r, 11));
             }
+        }
+
+        internal static string FormatDispositionCharacteristics(string model, string snapshotDetail)
+        {
+            var detail = (snapshotDetail ?? "").Trim();
+            if (detail.Length > 0) return detail;
+            return model ?? "";
+        }
+
+        internal static string FormatDispositionStatus(string status)
+        {
+            if (status == EquipmentStatuses.PendingDisposition) return "Вне состава";
+            if (status == EquipmentStatuses.OnWarehouse) return "На складе";
+            return status ?? "";
+        }
+
+        internal static string FormatDispositionDash(string value) =>
+            string.IsNullOrWhiteSpace(value) ? "—" : value.Trim();
+
+        /// <summary>Колонка «Склад» на вкладке: кабинет, склад или прочерк (приоритет кабинету).</summary>
+        internal static string FormatDispositionLocationColumn(string status, string kabinet, string warehouse)
+        {
+            if (status == EquipmentStatuses.OnWarehouse)
+                return FormatDispositionDash(warehouse);
+            if (!string.IsNullOrWhiteSpace(kabinet)) return kabinet.Trim();
+            if (!string.IsNullOrWhiteSpace(warehouse)) return warehouse.Trim();
+            return "—";
         }
 
         private static string Str(SQLiteDataReader r, int i) =>
@@ -114,14 +142,27 @@ namespace ComputerScan.Admin.Services
             using (var conn = DatabaseInitializer.Open(databasePath))
             using (var trans = conn.BeginTransaction())
             {
-                using (var exists = conn.CreateCommand())
+                string storedInv;
+                try
                 {
-                    exists.Transaction = trans;
-                    exists.CommandText = "SELECT 1 FROM Equipment WHERE InventoryNumber = @inv LIMIT 1";
-                    exists.Parameters.AddWithValue("@inv", inv);
-                    if (exists.ExecuteScalar() != null)
-                        throw new InvalidOperationException("Техника с таким инв. № уже есть в базе.");
+                    storedInv = EquipmentInventoryAllocator.Allocate(inv, type, n =>
+                    {
+                        using (var exists = conn.CreateCommand())
+                        {
+                            exists.Transaction = trans;
+                            exists.CommandText = "SELECT 1 FROM Equipment WHERE InventoryNumber = @inv LIMIT 1";
+                            exists.Parameters.AddWithValue("@inv", n);
+                            return exists.ExecuteScalar() != null;
+                        }
+                    });
                 }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException(ex.Message, ex);
+                }
+
+                if (!string.Equals(storedInv, inv, StringComparison.OrdinalIgnoreCase))
+                    inv = storedInv;
 
                 var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
                 long equipId;
@@ -395,6 +436,8 @@ namespace ComputerScan.Admin.Services
                 ins.Parameters.AddWithValue("@v", warehouse);
                 ins.ExecuteNonQuery();
             }
+
+            WarehouseRefRepository.Upsert(conn, warehouse, "");
         }
 
         private static EquipmentAdminRow LoadInTransaction(SQLiteConnection conn, SQLiteTransaction trans, int id)

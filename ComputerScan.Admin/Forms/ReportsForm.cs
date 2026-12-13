@@ -206,8 +206,36 @@ namespace ComputerScan.Admin.Forms
                 ExportPersonFull(tpl);
             else if (tpl.IsEquipmentFullHandler)
                 ExportEquipmentFull(tpl);
+            else if (tpl.IsOutOfArmImportTemplateHandler)
+                ExportOutOfArmImportTemplate(tpl);
             else
                 ExportToExcel(tpl.Sql, tpl.Title, tpl);
+        }
+
+        private void ExportOutOfArmImportTemplate(ReportTemplate tpl)
+        {
+            using (var dlg = new SaveFileDialog
+            {
+                Filter = "Excel|*.xlsx",
+                FileName = SanitizeFileName(tpl.Title) + ".xlsx",
+                Title = "Сохранить бланк для импорта"
+            })
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    OutOfArmXlsxTemplateExporter.Export(_databasePath, dlg.FileName);
+                    MessageBox.Show(
+                        "Сохранён бланк:\n" + dlg.FileName +
+                        "\n\nЗаполните строки на листе «" + OutOfArmXlsxColumns.SheetImportName +
+                        "» и загрузите файл через «Импорт».",
+                        Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
         }
 
         private void ExportEquipmentFull(ReportTemplate tpl)
