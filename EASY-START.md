@@ -53,7 +53,7 @@ msbuild ComputerScan.Client\ComputerScan.Client.csproj /p:Configuration=Release
 powershell -ExecutionPolicy Bypass -File scripts\Package-AdminRelease.ps1
 ```
 
-Результат: `release\ComputerScan-Admin-1.6.0\` и ZIP-файл. В корне — `ComputerScan.Admin.exe`, в `resources` — DLL и клиент, в `examples` — образцы и TestData, в `docs` — инструкции и описание базы данных.
+Результат: `release\ComputerScan-Admin-1.6.1\` и ZIP-файл. В корне — `ComputerScan.Admin.exe`, в `resources` — DLL и клиент, в `examples` — образцы и TestData, в `docs` — инструкции и описание базы данных.
 
 ---
 

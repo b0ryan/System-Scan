@@ -58,14 +58,14 @@
 
 ```powershell
 dotnet build ComputerScan.sln -c Release
-powershell -ExecutionPolicy Bypass -File scripts\Package-AdminRelease.ps1 -Version 1.6.0
+powershell -ExecutionPolicy Bypass -File scripts\Package-AdminRelease.ps1 -Version 1.6.1
 ```
 
 Результаты сборки:
 
 - клиент — `ComputerScan.Client\bin\Release\ComputerScan.Client.exe`;
 - администратор — `ComputerScan.Admin\bin\Release\net462\ComputerScan.Admin.exe`;
-- готовый комплект — `release\ComputerScan-Admin-1.6.0\`.
+- готовый комплект — `release\ComputerScan-Admin-1.6.1\`.
 
 ## Требования
 

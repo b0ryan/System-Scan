@@ -1,6 +1,6 @@
-# ComputerScan Admin — комплект 1.6.0
+# ComputerScan Admin — комплект 1.6.1
 
-Готовая сборка приложения администратора 1.6.0: исполняемый файл в корне, библиотеки и клиент в `resources`, образцы в `examples`, инструкции в `docs`.
+Готовая сборка приложения администратора 1.6.1: исполняемый файл в корне, библиотеки и клиент в `resources`, образцы в `examples`, инструкции в `docs`.
 
 ## Запуск
 
@@ -40,4 +40,4 @@
 
 ## Сборка из исходников
 
-`scripts\Package-AdminRelease.ps1 -Version 1.6.0` → папка `release\ComputerScan-Admin-1.6.0\` и ZIP-файл.
+`scripts\Package-AdminRelease.ps1 -Version 1.6.1` → папка `release\ComputerScan-Admin-1.6.1\` и ZIP-файл.

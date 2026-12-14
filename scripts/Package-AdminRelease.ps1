@@ -4,7 +4,7 @@
 #   examples — из example/, admin.settings.example, .env.example
 #   docs — инструкции (txt/docx/pdf) и database-schema.md
 param(
-    [string]$Version = "1.6.0",
+    [string]$Version = "1.6.1",
     [string]$Configuration = "Release",
     [switch]$SkipZip
 )

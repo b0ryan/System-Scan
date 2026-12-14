@@ -358,6 +358,19 @@ namespace ComputerScan.Client.Forms
             return string.IsNullOrWhiteSpace(version) || version == "Не найдено" ? "Нет" : "Да";
         }
 
+        private static bool IsUnavailableValue(string value)
+        {
+            return string.IsNullOrWhiteSpace(value)
+                || string.Equals(value, "Не найдено", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string PreferDetectedValue(string detected, string previous)
+        {
+            return IsUnavailableValue(detected) && !string.IsNullOrWhiteSpace(previous)
+                ? previous
+                : detected;
+        }
+
         private void ReloadReferenceAndEnv()
         {
             _reference = ReferenceBookService.LoadFromAppDirectory(_appDir);
@@ -450,15 +463,17 @@ namespace ComputerScan.Client.Forms
                 if (!string.IsNullOrWhiteSpace(manual.Gpu)) collected.Gpu = manual.Gpu;
                 if (!string.IsNullOrWhiteSpace(manual.Monitors)) collected.Monitors = manual.Monitors;
                 if (!string.IsNullOrWhiteSpace(manual.ScreenResolution)) collected.ScreenResolution = manual.ScreenResolution;
-                collected.SecretNetVersion = manual.SecretNetVersion;
-                collected.CryptoProVersion = manual.CryptoProVersion;
+                collected.SecretNetVersion = PreferDetectedValue(collected.SecretNetVersion, manual.SecretNetVersion);
+                collected.CryptoProVersion = PreferDetectedValue(collected.CryptoProVersion, manual.CryptoProVersion);
+                collected.VipNetVersion = PreferDetectedValue(collected.VipNetVersion, manual.VipNetVersion);
+                if (YesNoFromVersion(collected.SecretNetVersion) == "Да") collected.SecretNetInstalled = "Да";
+                if (YesNoFromVersion(collected.CryptoProVersion) == "Да") collected.CryptoProInstalled = "Да";
                 if (IsVipNetInstalled(collected))
                 {
                     collected.VipNetPurpose = manual.VipNetPurpose;
-                    collected.VipNetNetworkId = manual.VipNetNetworkId;
-                    collected.VipNetNodeId = manual.VipNetNodeId;
-                    collected.VipNetNodeName = manual.VipNetNodeName;
-                    collected.VipNetVersion = manual.VipNetVersion;
+                    collected.VipNetNetworkId = PreferDetectedValue(collected.VipNetNetworkId, manual.VipNetNetworkId);
+                    collected.VipNetNodeId = PreferDetectedValue(collected.VipNetNodeId, manual.VipNetNodeId);
+                    collected.VipNetNodeName = PreferDetectedValue(collected.VipNetNodeName, manual.VipNetNodeName);
                 }
                 else
                 {
@@ -468,9 +483,6 @@ namespace ComputerScan.Client.Forms
                     collected.VipNetNodeName = "";
                 }
             }
-
-            collected.SecretNetInstalled = YesNoFromVersion(collected.SecretNetVersion);
-            collected.CryptoProInstalled = YesNoFromVersion(collected.CryptoProVersion);
 
             ApplyRecordToAutoFields(collected);
             HintMonitorModelFromWindows(collected.Monitors);
